@@ -111,7 +111,18 @@ Check `server/configs/mongodb.js` and the payment controller for the exact datab
 
 **Security:** Never commit real API keys, payment secrets, JWT secrets, database credentials or populated `.env` files. If a real credential has ever been committed to a public repository, revoke/rotate it with the provider; deleting the file in a later commit does not remove it from Git history.
 
-### 5. Start the backend
+### 5. Configure frontend environment variables
+
+Create `client/.env` locally from `client/.env.example`:
+
+```env
+VITE_BACKEND_URL=http://localhost:4000
+VITE_RAZORPAY_KEY_ID=your_razorpay_key_id
+```
+
+For a deployed frontend, set `VITE_BACKEND_URL` to the deployed backend base URL and set the public Razorpay key ID in the frontend hosting provider. These `VITE_*` values are included in the browser bundle, so never put private API keys or payment secrets in them.
+
+### 6. Start the backend
 
 From the `server` directory:
 
@@ -121,7 +132,7 @@ npm run server
 
 The Express API defaults to port `4000`.
 
-### 6. Start the frontend
+### 7. Start the frontend
 
 From the `client` directory:
 
