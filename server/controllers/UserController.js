@@ -265,10 +265,19 @@ const paymentStripe = async (req, res) => {
             quantity: 1
         }]
 
+        if (!process.env.CURRENCY || !origin) {
+            return res.status(500).json({ success: false, message: 'Payment configuration is incomplete.' })
+        }
+
         const session = await stripeInstance.checkout.sessions.create({
-            success_url: `${origin}/verify?success=true&transactionId=${newTransaction._id}`,
+            success_url: `${origin}/verify?transactionId=${newTransaction._id}&session_id={CHECKOUT_SESSION_ID}`,
             cancel_url: `${origin}/verify?success=false&transactionId=${newTransaction._id}`,
-            line_items: line_items,
+            client_reference_id: userId,
+            metadata: {
+                transactionId: newTransaction._id.toString(),
+                userId: userId.toString(),
+            },
+            line_items,
             mode: 'payment',
         })
         
@@ -283,33 +292,58 @@ const paymentStripe = async (req, res) => {
 // API Controller function to verify stripe payment
 const verifyStripe = async (req, res) => {
     try {
+        const { transactionId, sessionId } = req.body
+        const { userId } = req.body
 
-        const { transactionId, success } = req.body
-
-        // Checking for payment status
-        if (success === 'true') {
-            const transactionData = await transactionModel.findById(transactionId)
-            if (transactionData.payment) {
-                return res.json({ success: false, message: 'Payment Already Verified' })
-            }
-
-            // Adding Credits in user data
-            const userData = await userModel.findById(transactionData.userId)
-            const creditBalance = userData.creditBalance + transactionData.credits
-            await userModel.findByIdAndUpdate(userData._id, { creditBalance })
-
-            // Marking the payment true 
-            await transactionModel.findByIdAndUpdate(transactionData._id, { payment: true })
-
-            res.json({ success: true, message: "Credits Added" });
-        }
-        else {
-            res.json({ success: false, message: 'Payment Failed' });
+        if (!transactionId || !sessionId || !userId) {
+            return res.status(400).json({ success: false, message: 'Missing payment verification details.' })
         }
 
+        const transactionData = await transactionModel.findById(transactionId)
+        if (!transactionData || transactionData.userId.toString() !== userId.toString()) {
+            return res.status(404).json({ success: false, message: 'Payment transaction was not found.' })
+        }
+
+        if (transactionData.payment) {
+            return res.json({ success: true, message: 'Payment was already verified.' })
+        }
+
+        const session = await stripeInstance.checkout.sessions.retrieve(sessionId)
+        const expectedAmount = Math.round(transactionData.amount * 100)
+        const expectedCurrency = (process.env.CURRENCY || '').toLowerCase()
+
+        const paymentIsValid =
+            session.payment_status === 'paid' &&
+            session.metadata?.transactionId === transactionData._id.toString() &&
+            session.metadata?.userId === userId.toString() &&
+            session.client_reference_id === userId.toString() &&
+            session.amount_total === expectedAmount &&
+            session.currency === expectedCurrency
+
+        if (!paymentIsValid) {
+            return res.status(400).json({ success: false, message: 'Stripe payment could not be verified.' })
+        }
+
+        // Claim the transaction once before adding credits, preventing duplicate
+        // verification requests from crediting the same purchase more than once.
+        const claimedTransaction = await transactionModel.updateOne(
+            { _id: transactionData._id, payment: false },
+            { $set: { payment: true } }
+        )
+
+        if (claimedTransaction.modifiedCount === 0) {
+            return res.json({ success: true, message: 'Payment was already verified.' })
+        }
+
+        await userModel.updateOne(
+            { _id: userId },
+            { $inc: { creditBalance: transactionData.credits } }
+        )
+
+        return res.json({ success: true, message: 'Payment verified and credits added.' })
     } catch (error) {
-        console.log(error);
-        res.json({ success: false, message: error.message });
+        console.error('Stripe verification failed:', error.message)
+        return res.status(500).json({ success: false, message: 'Unable to verify payment right now.' })
     }
 }
 
