@@ -1,11 +1,11 @@
-# Text-to-Image Generation Web Application
+# SentroxAI — AI Image Generation Platform
 
-A full-stack web application that lets users submit text prompts and request AI-generated images. The project includes a React frontend, an Express API, MongoDB-backed user and transaction models, credit tracking, and payment-plan workflows.
+**SentroxAI** is a full-stack AI image-generation platform that transforms text prompts into images. It includes a React frontend, Express API, MongoDB-backed accounts and credits, and payment-plan workflows. The project includes a React frontend, an Express API, MongoDB-backed user and transaction models, credit tracking, and payment-plan workflows.
 
 ## Project Structure
 
 ```
-image-generation/
+SentroxAI/
 ├── client/
 │   └── src/
 │       ├── assets/
