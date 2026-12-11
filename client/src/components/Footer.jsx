@@ -5,7 +5,7 @@ const Footer = () => {
   return (
     <div className='flex items-center justify-between gap-4 py-3 mt-20'>
         <img width={150} src={assets.logo} alt="" />
-        <p className='flex-1 border-l border-gray-400 pl-4 text-sm text-gray-500 max-sm:hidden'>Copyright @MajorProject-Group608 | All right reserved.</p>
+        <p className='flex-1 border-l border-gray-400 pl-4 text-sm text-gray-500 max-sm:hidden'>© {new Date().getFullYear()} SentroxAI. All rights reserved.</p>
         <div className='flex gap-2.5'>
             <img width={35} src={assets.facebook_icon} alt="" />
             <img width={35} src={assets.twitter_icon} alt="" />
