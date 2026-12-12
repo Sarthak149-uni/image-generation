@@ -223,14 +223,18 @@ export const reviewUpiRequest = async (req, res) => {
             }
         });
 
-        await adminAuditModel.create({
-            adminEmail: req.adminEmail,
-            action: action === "APPROVE" ? "APPROVE_UPI_PAYMENT" : "REJECT_UPI_PAYMENT",
-            targetType: "transaction",
-            targetId: transactionId,
-            details: responseMessage,
-            ipAddress: req.ip
-        });
+        try {
+            await adminAuditModel.create({
+                adminEmail: req.adminEmail,
+                action: action === "APPROVE" ? "APPROVE_UPI_PAYMENT" : "REJECT_UPI_PAYMENT",
+                targetType: "transaction",
+                targetId: transactionId,
+                details: responseMessage,
+                ipAddress: req.ip
+            });
+        } catch (auditError) {
+            console.error("Payment audit write failed:", auditError.message);
+        }
 
         return res.json({ success: true, message: responseMessage });
     } catch (error) {
