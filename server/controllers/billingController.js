@@ -1,4 +1,3 @@
-
 import userModel from "../models/userModel.js";
 import transactionModel from "../models/transactionModel.js";
 
@@ -9,78 +8,7 @@ const PLANS = {
     Business: { amount: 250, credits: 5000 }
 };
 
-// 1. Free demonstration checkout
-export const demoPurchase = async (req, res) => {
-    try {
-        const { planId } = req.body;
-        const plan = PLANS[planId];
-
-        if (!plan) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid plan."
-            });
-        }
-
-        // Atomically allow each account to claim each demo plan once.
-        const user = await userModel.findOneAndUpdate(
-            {
-                _id: req.userId,
-                demoPlansClaimed: { $ne: planId }
-            },
-            {
-                $inc: { creditBalance: plan.credits },
-                $addToSet: { demoPlansClaimed: planId }
-            },
-            { new: true }
-        );
-
-        if (!user) {
-            return res.status(409).json({
-                success: false,
-                message: "You have already claimed this demo plan."
-            });
-        }
-
-        try {
-            await transactionModel.create({
-                userId: user._id,
-                plan: planId,
-                amount: 0,
-                credits: plan.credits,
-                method: "DEMO",
-                status: "COMPLETED"
-            });
-        } catch (error) {
-            // Roll back the credit change if transaction recording fails.
-            await userModel.updateOne(
-                { _id: user._id },
-                {
-                    $inc: { creditBalance: -plan.credits },
-                    $pull: { demoPlansClaimed: planId }
-                }
-            );
-            throw error;
-        }
-
-        return res.json({
-            success: true,
-            message: "Demo credits added successfully.",
-            creditsAdded: plan.credits,
-            creditBalance: user.creditBalance
-        });
-
-    } catch (error) {
-        console.error("Demo purchase error:", error.message);
-        return res.status(500).json({
-            success: false,
-            message: "Unable to complete demo checkout."
-        });
-    }
-};
-
-
-// 2. Submit a manual UPI payment request
+// Submit a manual UPI payment request
 export const createUpiRequest = async (req, res) => {
     try {
         const { planId, utr } = req.body;
@@ -145,8 +73,7 @@ export const createUpiRequest = async (req, res) => {
     }
 };
 
-
-// 3. Get logged-in user's transaction history
+// Get logged-in user's transaction history
 export const getMyTransactions = async (req, res) => {
     try {
         const transactions = await transactionModel
@@ -168,8 +95,7 @@ export const getMyTransactions = async (req, res) => {
     }
 };
 
-
-// 4. Admin: view pending UPI requests
+// Admin: view pending UPI requests
 export const getPendingUpiRequests = async (req, res) => {
     try {
         const requests = await transactionModel
@@ -190,8 +116,7 @@ export const getPendingUpiRequests = async (req, res) => {
     }
 };
 
-
-// 5. Admin: approve or reject a UPI request
+// Admin: approve or reject a UPI request
 export const reviewUpiRequest = async (req, res) => {
     try {
         const { transactionId } = req.params;
