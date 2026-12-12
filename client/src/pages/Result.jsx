@@ -83,7 +83,6 @@ const Result = () => {
     return () => { active = false }
   }, [historyItems, token, backendUrl])
 
-  useEffect(() => () => Object.values(thumbnailUrls).forEach(URL.revokeObjectURL), [thumbnailUrls])
 
   const toggleFavorite = async (event, imageId) => {
     event.stopPropagation()
