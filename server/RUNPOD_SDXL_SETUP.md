@@ -14,7 +14,7 @@ This project uses RunPod Serverless + the official ComfyUI SDXL worker as the pr
 4. Create an endpoint using that template:
    - Endpoint name: `sentroxai-sdxl`
    - GPUs per worker: 1
-   - Choose the lowest-cost available GPU with at least 8 GB VRAM. SDXL at 1024×1024 can require more memory depending on the GPU/runtime; if it fails with CUDA out-of-memory, choose a larger VRAM GPU or reduce dimensions.
+   - Choose the lowest-cost available GPU with at least 8 GB VRAM. The initial 768×768, 20-step settings are chosen to reduce memory use and execution time; larger images or more steps can require more GPU time and memory; if it fails with CUDA out-of-memory, choose a larger VRAM GPU or reduce dimensions.
    - Active workers: 0
    - Max workers: 1 initially (budget guard)
    - Idle timeout: 5 seconds
@@ -31,9 +31,9 @@ In the Render web service for SentroxAI, add:
 - `RUNPOD_ENDPOINT_ID` = the endpoint ID copied above
 - `RUNPOD_TIMEOUT_MS=180000`
 - `SDXL_CHECKPOINT=sd_xl_base_1.0.safetensors`
-- `SDXL_IMAGE_WIDTH=1024`
-- `SDXL_IMAGE_HEIGHT=1024`
-- `SDXL_STEPS=25`
+- `SDXL_IMAGE_WIDTH=768`
+- `SDXL_IMAGE_HEIGHT=768`
+- `SDXL_STEPS=20`
 - `SDXL_CFG=7`
 
 For optional paid fallback only, add `CLIPDROP_API`. If it is blank, Clipdrop is disabled and only RunPod is used. Do not add RunPod keys to the client environment or commit them to GitHub.
