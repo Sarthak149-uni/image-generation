@@ -1,4 +1,3 @@
-
 import mongoose from "mongoose";
 
 const transactionSchema = new mongoose.Schema({
@@ -21,7 +20,7 @@ const transactionSchema = new mongoose.Schema({
     },
     method: {
         type: String,
-        enum: ["DEMO", "UPI"],
+        enum: ["UPI"],
         required: true
     },
     status: {
