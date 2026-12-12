@@ -11,8 +11,7 @@ import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import Login from './components/Login'
 import { AppContext } from './context/AppContext'
-import Verify from './pages/Verify'
-
+import AdminBilling from './pages/AdminBilling'
 const App = () => {
 
   const { showLogin } = useContext(AppContext)
@@ -26,7 +25,7 @@ const App = () => {
         <Route path='/' element={<Home />} />
         <Route path='/result' element={<Result />} />
         <Route path='/buy' element={<BuyCredit />} />
-        <Route path='/verify' element={<Verify />} />
+        <Route path='/admin' element={<AdminBilling />} />
       </Routes>
       <Footer />
     </div>

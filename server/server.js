@@ -4,7 +4,7 @@ import cors from 'cors'
 import userRouter from './routes/userRoutes.js';
 import connectDB from './configs/mongodb.js';
 import imageRouter from './routes/imageRoutes.js';
-
+import billingRouter from './routes/billingRoutes.js';
 // App Config
 const PORT = process.env.PORT || 4000
 const app = express();
@@ -40,4 +40,5 @@ app.use('/api/image', imageRouter)
 
 app.get('/', (req, res) => res.send('API Working'))
 
-app.listen(PORT, '0.0.0.0', () => console.log('Server running on port ' + PORT))
+app.listen(PORT, () => console.log('Server running on port ' + PORT));
+app.use('/api/billing', billingRouter);

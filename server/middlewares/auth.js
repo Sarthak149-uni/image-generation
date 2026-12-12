@@ -1,35 +1,39 @@
-import jwt from 'jsonwebtoken'; 
 
-// User authentication middleware
+import jwt from "jsonwebtoken";
+
 const authUser = async (req, res, next) => {
-    // Extract the token from headers
-    const { token } = req.headers;
+    const token = req.headers.token;
 
-    // Check if the token is missing
     if (!token) {
-        return res.json({ success: false, message: 'Not Authorized. Login Again' });
+        return res.status(401).json({
+            success: false,
+            message: "Not Authorized. Login Again"
+        });
     }
 
     try {
-        // Verify the token using the secret key
-        const tokenDecode = jwt.verify(token, process.env.JWT_SECRET);
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-        // Check if the decoded token contains a user ID
-        if (tokenDecode.id) {
-
-            // Attach user ID to the request body
-            req.body.userId = tokenDecode.id; 
-            
-        } else {
-            return res.json({ success: false, message: 'Not Authorized. Login Again' });
+        if (!decoded.id) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid authentication token."
+            });
         }
 
-        // Call the next function in the stack
+        req.userId = decoded.id;
+
+        // Preserve compatibility with existing controllers.
+        req.body = req.body || {};
+        req.body.userId = decoded.id;
+
         next();
     } catch (error) {
-        res.json({ success: false, message: error.message });
+        return res.status(401).json({
+            success: false,
+            message: "Session expired. Please login again."
+        });
     }
 };
 
-// Export the middleware
-export default authUser; 
+export default authUser;
