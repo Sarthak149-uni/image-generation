@@ -294,7 +294,7 @@ export const listMyImageHistory = async (req, res) => {
         const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 24));
         const [images, total] = await Promise.all([
             imageHistoryModel.find({ userId: req.userId })
-                .select("prompt provider createdAt")
+                .select("prompt provider createdAt isFavorite")
                 .sort({ createdAt: -1 })
                 .skip((page - 1) * limit)
                 .limit(limit)
@@ -323,5 +323,40 @@ export const getMyHistoryImage = async (req, res) => {
     } catch (error) {
         console.error("User saved image error:", error.message);
         return res.status(400).json({ success: false, message: "Unable to retrieve this saved image." });
+    }
+};
+
+
+// Stream a saved image as binary so gallery cards can use real thumbnails.
+export const getMyHistoryImageFile = async (req, res) => {
+    try {
+        const image = await imageHistoryModel.findOne({
+            _id: req.params.imageId,
+            userId: req.userId
+        }).select("imageData").lean();
+        if (!image?.imageData) return res.status(404).json({ success: false, message: "Saved image not found." });
+        const match = image.imageData.match(/^data:(image\\/[a-zA-Z0-9.+-]+);base64,(.+)$/s);
+        if (!match) return res.status(422).json({ success: false, message: "Saved image format is invalid." });
+        const buffer = Buffer.from(match[2], "base64");
+        res.set("Content-Type", match[1]);
+        res.set("Content-Length", String(buffer.length));
+        res.set("Cache-Control", "private, max-age=300");
+        return res.send(buffer);
+    } catch (error) {
+        console.error("User image thumbnail error:", error.message);
+        return res.status(400).json({ success: false, message: "Unable to load this image." });
+    }
+};
+
+export const toggleMyHistoryFavorite = async (req, res) => {
+    try {
+        const image = await imageHistoryModel.findOne({ _id: req.params.imageId, userId: req.userId });
+        if (!image) return res.status(404).json({ success: false, message: "Saved image not found." });
+        image.isFavorite = !image.isFavorite;
+        await image.save();
+        return res.json({ success: true, isFavorite: image.isFavorite });
+    } catch (error) {
+        console.error("Favorite update error:", error.message);
+        return res.status(400).json({ success: false, message: "Unable to update favorite." });
     }
 };
