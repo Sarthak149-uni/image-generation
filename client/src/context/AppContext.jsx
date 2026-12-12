@@ -11,11 +11,25 @@ const AppContextProvider = (props) => {
     const [token, setToken] = useState(localStorage.getItem('token'))
     const [user, setUser] = useState(null)
     const [isAdmin, setIsAdmin] = useState(false)
+    const [theme, setTheme] = useState(() => {
+        const savedTheme = localStorage.getItem('sentrox-theme')
+        return savedTheme === 'dark' ? 'dark' : 'light'
+    })
+
+    const toggleTheme = () => {
+        setTheme(current => current === 'dark' ? 'light' : 'dark')
+    }
 
     const [credit, setCredit] = useState(false)
 
     const backendUrl = import.meta.env.VITE_BACKEND_URL
     const navigate = useNavigate()
+
+    useEffect(() => {
+        document.documentElement.dataset.theme = theme
+        localStorage.setItem('sentrox-theme', theme)
+        document.documentElement.style.colorScheme = theme
+    }, [theme])
 
     const loadCreditsData = async () => {
         try {
@@ -71,6 +85,7 @@ const AppContextProvider = (props) => {
         token, setToken,
         user, setUser,
         isAdmin,
+        theme, toggleTheme,
         showLogin, setShowLogin,
         credit, setCredit,
         loadCreditsData,
