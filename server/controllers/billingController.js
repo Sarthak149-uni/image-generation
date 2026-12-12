@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import userModel from "../models/userModel.js";
 import transactionModel from "../models/transactionModel.js";
+import adminAuditModel from "../models/adminAuditModel.js";
 
 // Prices and credit quantities are authoritative on the server.
 const PLANS = Object.freeze({
@@ -220,6 +221,15 @@ export const reviewUpiRequest = async (req, res) => {
             } else {
                 responseMessage = "UPI payment request rejected.";
             }
+        });
+
+        await adminAuditModel.create({
+            adminEmail: req.adminEmail,
+            action: action === "APPROVE" ? "APPROVE_UPI_PAYMENT" : "REJECT_UPI_PAYMENT",
+            targetType: "transaction",
+            targetId: transactionId,
+            details: responseMessage,
+            ipAddress: req.ip
         });
 
         return res.json({ success: true, message: responseMessage });
