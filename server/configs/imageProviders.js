@@ -1,150 +1,88 @@
 import axios from 'axios';
-import FormData from 'form-data';
-import { buildSdxlWorkflow } from './sdxlWorkflow.js';
 
-const RUNPOD_TIMEOUT_MS = Number(process.env.RUNPOD_TIMEOUT_MS || 180000);
-const CLIPDROP_URL = 'https://clipdrop-api.co/text-to-image/v1';
+const MODEL_ID = process.env.CLOUDFLARE_MODEL ||
+    '@cf/black-forest-labs/flux-1-schnell';
 
-const toDataUri = (mimeType, data) => {
-    if (!mimeType || !mimeType.startsWith('image/')) {
-        throw new Error('Image provider returned an unsupported content type.');
+const TIMEOUT_MS = Number(process.env.CLOUDFLARE_TIMEOUT_MS || 180000);
+const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
+
+export const getConfiguredImageProviders = () => {
+    const selected = (process.env.IMAGE_PROVIDER || 'cloudflare').toLowerCase();
+
+    if (selected !== 'cloudflare') {
+        throw new Error('IMAGE_PROVIDER must be cloudflare. Paid providers are disabled.');
     }
-    return `data:${mimeType};base64,${Buffer.from(data).toString('base64')}`;
+
+    if (!process.env.CLOUDFLARE_ACCOUNT_ID || !process.env.CLOUDFLARE_API_TOKEN) {
+        return [];
+    }
+
+    return ['cloudflare'];
 };
 
-const generateWithRunpod = async (prompt) => {
-    const apiKey = process.env.RUNPOD_API_KEY;
-    const endpointId = process.env.RUNPOD_ENDPOINT_ID;
+const generateWithCloudflare = async (prompt) => {
+    const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+    const apiToken = process.env.CLOUDFLARE_API_TOKEN;
 
-    if (!apiKey || !endpointId) {
-        throw new Error('RunPod API key or endpoint ID is not configured.');
+    if (!accountId || !apiToken) {
+        throw new Error('Cloudflare Workers AI credentials are not configured.');
     }
 
-    const baseUrl = `https://api.runpod.ai/v2/${endpointId}`;
+    const url =
+        `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${MODEL_ID}`;
+
     const response = await axios.post(
-        `${baseUrl}/runsync?wait=180000`,
-        { input: { workflow: buildSdxlWorkflow(prompt) } },
+        url,
+        {
+            prompt,
+            // FLUX.1 Schnell supports up to 8 steps; 4 is its default.
+            steps: 4
+        },
         {
             headers: {
-                Authorization: `Bearer ${apiKey}`,
+                Authorization: `Bearer ${apiToken}`,
                 'Content-Type': 'application/json'
             },
-            timeout: RUNPOD_TIMEOUT_MS,
-            maxContentLength: 20 * 1024 * 1024,
-            maxBodyLength: 2 * 1024 * 1024
+            timeout: TIMEOUT_MS,
+            maxContentLength: MAX_IMAGE_BYTES,
+            maxBodyLength: 64 * 1024
         }
     );
 
-    let job = response.data;
-
-    // RunPod can return a job ID before a long-running sync job is complete.
-    if (job?.id && ['IN_QUEUE', 'IN_PROGRESS'].includes(job.status)) {
-        const deadline = Date.now() + RUNPOD_TIMEOUT_MS;
-        while (Date.now() < deadline) {
-            await new Promise(resolve => setTimeout(resolve, 3000));
-            const statusResponse = await axios.get(
-                `${baseUrl}/status/${job.id}`,
-                {
-                    headers: { Authorization: `Bearer ${apiKey}` },
-                    timeout: 15000
-                }
-            );
-            job = statusResponse.data;
-            if (!['IN_QUEUE', 'IN_PROGRESS'].includes(job?.status)) break;
-        }
+    const payload = response.data;
+    if (payload?.success === false) {
+        const details = Array.isArray(payload.errors)
+            ? payload.errors.map(item => item.message).filter(Boolean).join('; ')
+            : 'Cloudflare rejected the inference request.';
+        throw new Error(details || 'Cloudflare image generation failed.');
     }
 
-    if (job?.status !== 'COMPLETED') {
-        const detail = Array.isArray(job?.output?.errors)
-            ? job.output.errors.join('; ')
-            : job?.error || job?.status || 'Unknown RunPod error';
-        throw new Error(`RunPod job did not complete: ${detail}`);
+    const imageBase64 = payload?.result?.image || payload?.image;
+    if (typeof imageBase64 !== 'string' || !imageBase64.length) {
+        throw new Error('Cloudflare returned no image data.');
     }
 
-    const image = job?.output?.images?.[0];
-    if (!image?.data || !image?.type) {
-        throw new Error('RunPod completed without returning an image.');
-    }
-
-    if (image.type === 's3_url') {
-        return { resultImage: image.data, provider: 'runpod-sdxl' };
-    }
-
-    if (image.type !== 'base64') {
-        throw new Error(`Unsupported RunPod image type: ${image.type}`);
+    // Reject malformed or unexpectedly large image payloads before returning it.
+    const normalizedBase64 = imageBase64.replace(/^data:image\/[^;]+;base64,/, '');
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(normalizedBase64) ||
+        normalizedBase64.length > Math.ceil(MAX_IMAGE_BYTES * 4 / 3)) {
+        throw new Error('Cloudflare returned invalid or oversized image data.');
     }
 
     return {
-        resultImage: `data:image/png;base64,${image.data}`,
-        provider: 'runpod-sdxl'
+        resultImage: `data:image/jpeg;base64,${normalizedBase64}`,
+        provider: 'cloudflare-flux-1-schnell'
     };
-};
-
-const generateWithClipdrop = async (prompt) => {
-    const apiKey = process.env.CLIPDROP_API;
-    if (!apiKey) throw new Error('Clipdrop API key is not configured.');
-
-    const formData = new FormData();
-    formData.append('prompt', prompt);
-
-    const response = await axios.post(CLIPDROP_URL, formData, {
-        headers: {
-            ...formData.getHeaders(),
-            'x-api-key': apiKey
-        },
-        responseType: 'arraybuffer',
-        timeout: 60000,
-        maxContentLength: 15 * 1024 * 1024,
-        maxBodyLength: 2 * 1024 * 1024
-    });
-
-    const contentType = response.headers['content-type'] || '';
-    return {
-        resultImage: toDataUri(contentType, response.data),
-        provider: 'clipdrop'
-    };
-};
-
-const PROVIDERS = {
-    runpod: {
-        configured: () => Boolean(process.env.RUNPOD_API_KEY && process.env.RUNPOD_ENDPOINT_ID),
-        generate: generateWithRunpod
-    },
-    clipdrop: {
-        configured: () => Boolean(process.env.CLIPDROP_API),
-        generate: generateWithClipdrop
-    }
-};
-
-export const getConfiguredImageProviders = () => {
-    const selected = (process.env.IMAGE_PROVIDER || 'auto').toLowerCase();
-
-    if (selected === 'auto') {
-        return ['runpod', 'clipdrop'].filter(name => PROVIDERS[name].configured());
-    }
-
-    if (!PROVIDERS[selected]) {
-        throw new Error('IMAGE_PROVIDER must be auto, runpod, or clipdrop.');
-    }
-
-    return PROVIDERS[selected].configured() ? [selected] : [];
 };
 
 export const generateUsingProviders = async (prompt) => {
-    const providerNames = getConfiguredImageProviders();
-    if (!providerNames.length) {
-        throw new Error('No configured image-generation provider is available.');
+    const providers = getConfiguredImageProviders();
+
+    if (!providers.length) {
+        throw new Error(
+            'Cloudflare Workers AI is not configured. Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN.'
+        );
     }
 
-    const errors = [];
-    for (const name of providerNames) {
-        try {
-            return await PROVIDERS[name].generate(prompt);
-        } catch (error) {
-            console.error(`${name} image generation failed:`, error.message);
-            errors.push(`${name}: ${error.message}`);
-        }
-    }
-
-    throw new Error(`All configured image providers failed: ${errors.join(' | ')}`);
+    return generateWithCloudflare(prompt);
 };
