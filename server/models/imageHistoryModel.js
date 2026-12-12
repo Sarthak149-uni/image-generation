@@ -5,6 +5,7 @@ const imageHistorySchema = new mongoose.Schema({
     prompt: { type: String, required: true, maxlength: 1000 },
     provider: { type: String, default: "cloudflare" },
     isFavorite: { type: Boolean, default: false, index: true },
+    deletedAt: { type: Date, default: null, index: true },
     imageData: { type: String, required: true },
 }, { timestamps: true });
 
