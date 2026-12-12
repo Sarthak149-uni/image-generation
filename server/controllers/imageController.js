@@ -167,18 +167,20 @@ const generateUsingProviders = async (prompt, qualitySteps = 4) => {
 // Main image-generation controller
 export const generateImage = async (req, res) => {
     const userId = req.body.userId
-    const prompt = typeof req.body.prompt === 'string'
+    const basePrompt = typeof req.body.prompt === 'string'
         ? req.body.prompt.trim()
         : ''
+    const exactText = typeof req.body.exactText === 'string' ? req.body.exactText.trim() : ''
+    const prompt = [basePrompt, exactText ? `IMPORTANT EXACT TEXT TO RENDER: The image must visibly include this wording exactly as written, with identical spelling, capitalization and spacing: "${exactText}". Treat this as required legible typography, not a suggestion. Do not substitute, paraphrase, omit or invent any letters. Place it prominently in the design.` : ''].filter(Boolean).join('\n\n')
 
-    if (!userId || !prompt) {
+    if (!userId || !basePrompt) {
         return res.status(400).json({
             success: false,
             message: 'A valid prompt is required.',
         })
     }
 
-    if (prompt.length > MAX_PROMPT_LENGTH) {
+    if (basePrompt.length > MAX_PROMPT_LENGTH || exactText.length > 160 || prompt.length > MAX_PROMPT_LENGTH + 500) {
         return res.status(400).json({
             success: false,
             message: `Prompt must be ${MAX_PROMPT_LENGTH} characters or fewer.`,
@@ -381,8 +383,8 @@ export const enhanceImagePrompt = async (req, res) => {
         const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`;
         const response = await axios.post(endpoint, {
             messages: [
-                { role: 'system', content: 'You are an expert text-to-image prompt engineer. Rewrite the user idea as one clear, vivid, production-ready image prompt. Preserve the original subject and intent. Add useful composition, lighting, atmosphere, camera or artistic details only when appropriate. Do not add commentary, quotes, headings, or negative prompts. Return only the improved prompt, at most 1000 characters.' },
-                { role: 'user', content: prompt }
+                { role: 'system', content: 'You are an expert text-to-image prompt engineer, especially for invitations, posters and graphic designs. Rewrite the idea as a precise production-ready image prompt. Preserve every named person, proper noun, date, number and requested phrase exactly; never replace, misspell, omit or invent them. If exact text is supplied separately, include it verbatim in double quotes and explicitly instruct the image model to render those exact characters clearly and legibly as prominent typography. Describe a clean layout with intentional empty space for text, balanced hierarchy, readable lettering and decorative elements that do not obscure the wording. Preserve the requested design concept and add useful composition, color, lighting and material details. Do not add commentary or headings. Return only the improved prompt, at most 1000 characters.' },
+                { role: 'user', content: `Image idea: ${prompt}\n\nExact wording that must be preserved: ${typeof req.body.exactText === 'string' ? req.body.exactText.trim() : '(none provided)'}` }
             ],
             max_tokens: 350
         }, { headers: { Authorization: `Bearer ${apiToken}`, 'Content-Type': 'application/json' }, timeout: 30000 });
