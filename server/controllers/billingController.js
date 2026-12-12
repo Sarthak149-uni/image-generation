@@ -86,6 +86,58 @@ export const getMyTransactions = async (req, res) => {
     }
 };
 
+
+export const getAdminOverview = async (req, res) => {
+    try {
+        const [
+            totalUsers,
+            pendingPayments,
+            approvedPayments,
+            rejectedPayments,
+            creditTotals,
+            approvedTotals
+        ] = await Promise.all([
+            userModel.countDocuments(),
+            transactionModel.countDocuments({ method: "UPI", status: "PENDING" }),
+            transactionModel.countDocuments({ method: "UPI", status: "APPROVED" }),
+            transactionModel.countDocuments({ method: "UPI", status: "REJECTED" }),
+            userModel.aggregate([
+                { $group: { _id: null, total: { $sum: "$creditBalance" } } }
+            ]),
+            transactionModel.aggregate([
+                { $match: { method: "UPI", status: "APPROVED" } },
+                {
+                    $group: {
+                        _id: null,
+                        amount: { $sum: "$amount" },
+                        credits: { $sum: "$credits" }
+                    }
+                }
+            ])
+        ]);
+
+        const approved = approvedTotals[0] || {};
+        return res.json({
+            success: true,
+            stats: {
+                totalUsers,
+                pendingPayments,
+                approvedPayments,
+                rejectedPayments,
+                creditsInCirculation: creditTotals[0]?.total || 0,
+                approvedRevenue: approved.amount || 0,
+                creditsSold: approved.credits || 0
+            }
+        });
+    } catch (error) {
+        console.error("Admin overview error:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Unable to load admin overview."
+        });
+    }
+};
+
 export const getPendingUpiRequests = async (req, res) => {
     try {
         const requests = await transactionModel
