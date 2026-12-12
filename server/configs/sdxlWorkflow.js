@@ -53,14 +53,9 @@ export const buildSdxlWorkflow = (prompt) => ({
     },
     "7": {
         "inputs": {
-            "filename_prefix": "SentroxAI"
-        },
-        "class_type": "SaveImage"
-    },
-    "8": {
-        "inputs": {
+            "filename_prefix": "SentroxAI",
             "images": ["6", 0]
         },
-        "class_type": "PreviewImage"
+        "class_type": "SaveImage"
     }
 });
