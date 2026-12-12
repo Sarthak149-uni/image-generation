@@ -14,11 +14,11 @@ import { AppContext } from './context/AppContext'
 import AdminBilling from './pages/AdminBilling'
 const App = () => {
 
-  const { showLogin } = useContext(AppContext)
+  const { showLogin, theme } = useContext(AppContext)
 
   return (
-    <div className='px-4 sm:px-10 md:px-14 lg:px-28 min-h-screen bg-gradient-to-b from-teal-50 to-orange-50 '>
-      <ToastContainer position='bottom-right' />
+    <div className={`app-shell px-4 sm:px-10 md:px-14 lg:px-28 min-h-screen theme-${theme}`}>
+      <ToastContainer position='bottom-right' theme={theme} />
       <Navbar />
       {showLogin && <Login />}
       <Routes>
