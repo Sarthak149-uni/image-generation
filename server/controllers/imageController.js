@@ -122,36 +122,37 @@ const generateWithCloudflareReference = async (prompt, referenceImage) => {
         throw new Error('Cloudflare Workers AI credentials are not configured for reference generation.');
     }
 
-    const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(referenceImage || '');
-    if (!match) throw new Error('Upload a valid JPG, PNG or WebP reference image.');
+    const match = /^data:(image\\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(referenceImage || '');
+    if (!match) throw new Error('Upload a valid JPG, PNG or WebP reference photo.');
     const imageBuffer = Buffer.from(match[2], 'base64');
     if (!imageBuffer.length || imageBuffer.length > 2 * 1024 * 1024) {
         throw new Error('Reference image must be smaller than 2 MB after resizing.');
     }
 
+    // Node 20+ provides the web-standard FormData API. It accepts Blob/File,
+    // not a Node Buffer plus the legacy form-data package's options object.
+    const imageBlob = new Blob([imageBuffer], { type: match[1] });
     const formData = new FormData();
     formData.append('prompt', prompt);
-    formData.append('input_image_0', imageBuffer, {
-        filename: 'sentrox-reference.' + (match[1] === 'image/jpeg' ? 'jpg' : match[1].split('/')[1]),
-        contentType: match[1],
-    });
+    formData.append('input_image_0', imageBlob, 'sentrox-reference.' +
+        (match[1] === 'image/jpeg' ? 'jpg' : match[1].split('/')[1]));
     formData.append('width', '1024');
     formData.append('height', '1024');
 
     const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`;
-    const response = await axios.post(endpoint, formData, {
-        headers: {
-            ...formData.getHeaders(),
-            Authorization: `Bearer ${apiToken}`,
-        },
-        timeout: 180000,
-        maxBodyLength: 5 * 1024 * 1024,
-        maxContentLength: 20 * 1024 * 1024,
+    const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${apiToken}` },
+        body: formData,
+        signal: AbortSignal.timeout(180000),
     });
 
-    const imageBase64 = response.data?.result?.image;
-    if (!response.data?.success || typeof imageBase64 !== 'string' || !imageBase64) {
-        throw new Error(response.data?.errors?.[0]?.message || 'Cloudflare reference generation returned no image.');
+    const responseData = await response.json().catch(() => ({}));
+    const imageBase64 = responseData?.result?.image;
+    if (!response.ok || !responseData?.success ||
+        typeof imageBase64 !== 'string' || !imageBase64) {
+        const providerMessage = responseData?.errors?.map(item => item.message).filter(Boolean).join('; ');
+        throw new Error(providerMessage || `Cloudflare reference generation failed (HTTP ${response.status}).`);
     }
 
     return {
