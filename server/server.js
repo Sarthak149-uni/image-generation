@@ -5,6 +5,7 @@ import userRouter from './routes/userRoutes.js';
 import connectDB from './configs/mongodb.js';
 import imageRouter from './routes/imageRoutes.js';
 import billingRouter from './routes/billingRoutes.js';
+import adminRouter from './routes/adminRoutes.js';
 
 const PORT = process.env.PORT || 4000;
 const app = express();
@@ -14,35 +15,34 @@ const allowedOrigins = [
     'http://localhost:5173'
 ].filter(Boolean);
 
-app.use(express.json({ limit: '2mb' }));
+app.disable('x-powered-by');
+app.use(express.json({ limit: '8mb' }));
 app.use(cors({
     origin: (origin, callback) => {
-        if (!origin || allowedOrigins.includes(origin)) {
-            return callback(null, true);
-        }
+        if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
         return callback(new Error('Origin is not allowed by CORS'));
-    }
+    },
+    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    allowedHeaders: ['Content-Type', 'token', 'Authorization']
 }));
-
-app.get('/health', (req, res) => {
-    res.status(200).json({
-        success: true,
-        message: 'SentroxAI API is healthy.'
-    });
+app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-Frame-Options', 'DENY');
+    next();
 });
 
+app.get('/health', (req, res) => res.status(200).json({ success: true, message: 'SentroxAI API is healthy.' }));
 app.use('/api/user', userRouter);
 app.use('/api/image', imageRouter);
 app.use('/api/billing', billingRouter);
-
+app.use('/api/admin', adminRouter);
 app.get('/', (req, res) => res.send('SentroxAI API Working'));
 
 const startServer = async () => {
     try {
         await connectDB();
-        app.listen(PORT, () => {
-            console.log(`SentroxAI server running on port ${PORT}`);
-        });
+        app.listen(PORT, () => console.log(`SentroxAI server running on port ${PORT}`));
     } catch (error) {
         console.error('Unable to start SentroxAI server:', error);
         process.exit(1);
