@@ -122,7 +122,7 @@ const userCredits = async (req, res) => {
     try {
         const user = await userModel
             .findById(req.userId)
-            .select("name creditBalance");
+            .select("name email creditBalance");
 
         if (!user) {
             return res.status(404).json({
