@@ -238,7 +238,13 @@ export const generateImage = async (req, res) => {
         }
 
         // Try primary and fallback providers.
-        const allowedSizes = { square: { width: 1024, height: 1024 }, portrait: { width: 768, height: 1024 }, landscape: { width: 1024, height: 768 } }\n        const dimensions = allowedSizes[req.body.aspectRatio] || allowedSizes.square\n        const generated = await generateUsingProviders(prompt, dimensions)
+        const allowedSizes = {
+            square: { width: 1024, height: 1024 },
+            portrait: { width: 768, height: 1024 },
+            landscape: { width: 1024, height: 768 },
+        }
+        const dimensions = allowedSizes[req.body.aspectRatio] || allowedSizes.square
+        const generated = await generateUsingProviders(prompt, dimensions)
 
         // Keep a private per-user history record for the admin console.
         // If history persistence fails, do not discard a successfully generated image.
