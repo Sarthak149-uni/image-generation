@@ -42,6 +42,7 @@ const Result = () => {
   const [historySearch, setHistorySearch] = useState('')
   const [historyFilter, setHistoryFilter] = useState('all')
   const [selectedImages, setSelectedImages] = useState([])
+  const [newCollectionName, setNewCollectionName] = useState('')
   const [collections, setCollections] = useState({})
   const [enhancingPrompt, setEnhancingPrompt] = useState(false)
   const [collectionSaving, setCollectionSaving] = useState(false)
@@ -103,6 +104,23 @@ const Result = () => {
     } catch (error) {
       setHistoryError(error.response?.data?.message || 'Unable to update favorite.')
     }
+  }
+
+  const applyCustomCollection = async () => {
+    const label = newCollectionName.trim()
+    if (!label || label.length > 40 || !selectedImages.length) return
+    const next = { ...collections }
+    selectedImages.forEach(id => { next[id] = label })
+    setCollections(next)
+    setCollectionSaving(true)
+    try {
+      await axios.put(backendUrl + '/api/image/collections', { collections: next }, { headers: { token } })
+      setSelectedImages([])
+      setNewCollectionName('')
+    } catch (error) {
+      setHistoryError(error.response?.data?.message || 'Unable to save your collection.')
+      setCollections(collections)
+    } finally { setCollectionSaving(false) }
   }
 
   const saveCollection = async (imageId, collection) => {
@@ -525,6 +543,8 @@ const Result = () => {
           </button>
         </div>
         <div className="mb-4 flex flex-wrap items-center gap-2">
+          <input value={newCollectionName} onChange={event => setNewCollectionName(event.target.value)} maxLength={40} placeholder="New collection name" className="min-w-[180px] flex-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-400" />
+          <button type="button" onClick={applyCustomCollection} disabled={!newCollectionName.trim() || !selectedImages.length || collectionSaving} className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-700 disabled:opacity-40">Apply to selected ({selectedImages.length})</button>
           <button type="button" onClick={() => setSelectedImages(visibleHistory.map(item => item._id))} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-600 hover:border-blue-300">Select visible</button>
           <button type="button" onClick={() => setSelectedImages([])} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-600">Clear selection</button>
           <button type="button" onClick={downloadSelectedImages} disabled={!selectedImages.length} className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">Download selected ({selectedImages.length})</button>
@@ -566,7 +586,7 @@ const Result = () => {
                   </div>
                   <button type="button" onClick={event => moveImageToTrash(event, item._id)} className="mt-2 w-full rounded-lg border border-rose-100 px-2 py-1.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-50">Move to trash</button>
                   <select aria-label="Assign collection" value={collections[item._id] || 'Unsorted'} onClick={event => event.stopPropagation()} onChange={event => saveCollection(item._id, event.target.value)} className="mt-2 w-full rounded-lg border border-gray-100 bg-gray-50 px-2 py-1.5 text-[11px] text-gray-600">
-                    <option>Unsorted</option><option>Concepts</option><option>Final picks</option><option>Inspiration</option>
+                    {Array.from(new Set(['Unsorted', 'Concepts', 'Final picks', 'Inspiration', ...Object.values(collections)])).map(name => <option key={name}>{name}</option>)}
                   </select>
                   <span className="mt-2 block text-[11px] font-semibold text-blue-600">Open prompt to regenerate ↗</span>
                 </div>
