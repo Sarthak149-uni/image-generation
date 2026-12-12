@@ -28,6 +28,7 @@ const Workspace = () => {
   }
 
   useEffect(() => { loadWorkspace() }, [token, backendUrl])
+  useEffect(() => { if (user?.name) setName(user.name) }, [user?.name])
 
   const saveProfile = async (event) => {
     event.preventDefault()
