@@ -72,6 +72,41 @@ const generateWithHuggingFace = async (prompt) => {
     }
 }
 
+// Provider 3: Cloudflare Workers AI (FLUX.1 Schnell)
+const generateWithCloudflare = async (prompt) => {
+    const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+    const apiToken = process.env.CLOUDFLARE_API_TOKEN;
+    const model = process.env.CLOUDFLARE_MODEL ||
+        '@cf/black-forest-labs/flux-1-schnell';
+
+    if (!accountId || !apiToken) {
+        throw new Error('Cloudflare Workers AI credentials are not configured.');
+    }
+
+    const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`;
+
+    const response = await axios.post(endpoint, { prompt }, {
+        headers: {
+            Authorization: `Bearer ${apiToken}`,
+            'Content-Type': 'application/json',
+        },
+        timeout: 120000,
+        maxContentLength: 15 * 1024 * 1024,
+    });
+
+    const imageBase64 = response.data?.result?.image;
+
+    if (!response.data?.success || typeof imageBase64 !== 'string' || !imageBase64) {
+        const providerMessage = response.data?.errors?.[0]?.message;
+        throw new Error(providerMessage || 'Cloudflare did not return an image.');
+    }
+
+    return {
+        resultImage: `data:image/png;base64,${imageBase64}`,
+        provider: 'cloudflare',
+    };
+}
+
 // Select and execute providers
 const generateUsingProviders = async (prompt) => {
     let providers = []
@@ -80,8 +115,10 @@ const generateUsingProviders = async (prompt) => {
         providers = ['clipdrop']
     } else if (imageProvider === 'huggingface') {
         providers = ['huggingface']
+    } else if (imageProvider === 'cloudflare') {
+        providers = ['cloudflare']
     } else if (imageProvider === 'auto') {
-        providers = ['clipdrop', 'huggingface']
+        providers = ['clipdrop', 'huggingface', 'cloudflare']
     } else {
         throw new Error('Invalid IMAGE_PROVIDER configuration.')
     }
@@ -104,6 +141,10 @@ const generateUsingProviders = async (prompt) => {
                 }
 
                 return await generateWithHuggingFace(prompt)
+            }
+
+            if (provider === 'cloudflare') {
+                return await generateWithCloudflare(prompt)
             }
         } catch (error) {
             console.error(
@@ -143,14 +184,20 @@ export const generateImage = async (req, res) => {
 
     const hasClipdrop = Boolean(process.env.CLIPDROP_API)
     const hasHuggingFace = Boolean(hfClient)
+    const hasCloudflare = Boolean(
+        process.env.CLOUDFLARE_ACCOUNT_ID &&
+        process.env.CLOUDFLARE_API_TOKEN
+    )
 
     const hasProvider = imageProvider === 'auto'
-        ? hasClipdrop || hasHuggingFace
+        ? hasClipdrop || hasHuggingFace || hasCloudflare
         : imageProvider === 'clipdrop'
             ? hasClipdrop
             : imageProvider === 'huggingface'
                 ? hasHuggingFace
-                : false
+                : imageProvider === 'cloudflare'
+                    ? hasCloudflare
+                    : false
 
     if (!hasProvider) {
         return res.status(503).json({
