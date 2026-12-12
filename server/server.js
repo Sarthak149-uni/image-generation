@@ -23,7 +23,7 @@ app.use(cors({
         if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
         return callback(new Error('Origin is not allowed by CORS'));
     },
-    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allowedHeaders: ['Content-Type', 'token', 'Authorization']
 }));
 app.use((req, res, next) => {
