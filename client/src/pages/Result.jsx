@@ -40,6 +40,7 @@ const Result = () => {
   const [thumbnailUrls, setThumbnailUrls] = useState({})
   const [historySearch, setHistorySearch] = useState('')
   const [historyFilter, setHistoryFilter] = useState('all')
+  const [selectedImages, setSelectedImages] = useState([])
   const [collections, setCollections] = useState({})
   const [enhancingPrompt, setEnhancingPrompt] = useState(false)
   const [collectionSaving, setCollectionSaving] = useState(false)
@@ -136,6 +137,37 @@ const Result = () => {
     item.prompt.toLowerCase().includes(historySearch.toLowerCase()) &&
     (historyFilter === 'all' || item.isFavorite)
   )
+
+  const toggleImageSelection = (event, id) => {
+    event.stopPropagation()
+    setSelectedImages(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id])
+  }
+
+  const downloadSelectedImages = () => {
+    const chosen = historyItems.filter(item => selectedImages.includes(item._id))
+    chosen.forEach((item, index) => {
+      const url = thumbnailUrls[item._id]
+      if (!url) return
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'sentroxai-' + item._id + '.png'
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+    })
+    setSelectedImages([])
+  }
+
+  const moveImageToTrash = async (event, id) => {
+    event.stopPropagation()
+    try {
+      await axios.patch(backendUrl + '/api/image/history/' + id + '/trash', {}, { headers: { token } })
+      setHistoryItems(items => items.filter(item => item._id !== id))
+      setSelectedImages(items => items.filter(value => value !== id))
+    } catch (error) {
+      setHistoryError(error.response?.data?.message || 'Unable to move image to trash.')
+    }
+  }
 
   const openHistoryImage = async (imageId) => {
     try {
@@ -479,6 +511,11 @@ const Result = () => {
             {historyLoading ? 'Refreshing…' : '↻ Refresh gallery'}
           </button>
         </div>
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => setSelectedImages(visibleHistory.map(item => item._id))} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-600 hover:border-blue-300">Select visible</button>
+          <button type="button" onClick={() => setSelectedImages([])} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-600">Clear selection</button>
+          <button type="button" onClick={downloadSelectedImages} disabled={!selectedImages.length} className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">Download selected ({selectedImages.length})</button>
+        </div>
         <div className="mb-5 flex flex-col gap-3 sm:flex-row">
           <input value={historySearch} onChange={e => setHistorySearch(e.target.value)} placeholder="Search your prompts..." className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-400" />
           <div className="flex gap-2">
@@ -502,10 +539,11 @@ const Result = () => {
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
             {visibleHistory.map((item) => (
               <button key={item._id} type="button" onClick={() => openHistoryImage(item._id)}
-                className="group overflow-hidden rounded-2xl border border-gray-200 bg-white text-left shadow-sm transition-all hover:-translate-y-1 hover:border-blue-300 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                className="group relative overflow-hidden rounded-2xl border border-gray-200 bg-white text-left shadow-sm transition-all hover:-translate-y-1 hover:border-blue-300 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
                 <div className="relative aspect-square overflow-hidden bg-gradient-to-br from-blue-50 to-violet-50">
                   {thumbnailUrls[item._id] ? <img src={thumbnailUrls[item._id]} alt={item.prompt} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" /> : <div className="flex h-full items-center justify-center text-3xl text-blue-300">▧</div>}
                   <button type="button" aria-label={item.isFavorite ? 'Remove from favorites' : 'Add to favorites'} onClick={event => toggleFavorite(event, item._id)} className="absolute right-2 top-2 rounded-full bg-black/55 px-2.5 py-1.5 text-lg text-white backdrop-blur hover:bg-black/75">{item.isFavorite ? '♥' : '♡'}</button>
+                  <button type="button" aria-label={selectedImages.includes(item._id) ? 'Deselect image' : 'Select image for download'} onClick={event => toggleImageSelection(event, item._id)} className={'absolute left-2 top-2 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white backdrop-blur ' + (selectedImages.includes(item._id) ? 'bg-blue-600' : 'bg-black/55')}>{selectedImages.includes(item._id) ? '✓' : 'Select'}</button>
                 </div>
                 <div className="p-3">
                   <p className="line-clamp-2 min-h-10 text-xs font-medium leading-5 text-gray-700">{item.prompt}</p>
@@ -513,6 +551,7 @@ const Result = () => {
                     <span>{item.provider || 'AI generated'}</span>
                     <span>{new Date(item.createdAt).toLocaleDateString()}</span>
                   </div>
+                  <button type="button" onClick={event => moveImageToTrash(event, item._id)} className="mt-2 w-full rounded-lg border border-rose-100 px-2 py-1.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-50">Move to trash</button>
                   <select aria-label="Assign collection" value={collections[item._id] || 'Unsorted'} onClick={event => event.stopPropagation()} onChange={event => saveCollection(item._id, event.target.value)} className="mt-2 w-full rounded-lg border border-gray-100 bg-gray-50 px-2 py-1.5 text-[11px] text-gray-600">
                     <option>Unsorted</option><option>Concepts</option><option>Final picks</option><option>Inspiration</option>
                   </select>
