@@ -26,6 +26,9 @@ const examplePrompts = [
 const Result = () => {
   const [input, setInput] = useState('')
   const [exactText, setExactText] = useState('')
+  const [referenceImage, setReferenceImage] = useState('')
+  const [referencePreview, setReferencePreview] = useState('')
+  const [referenceFileName, setReferenceFileName] = useState('')
   const [loading, setLoading] = useState(false)
   const [isImageLoaded, setIsImageLoaded] = useState(false)
   const [image, setImage] = useState(null)
@@ -47,6 +50,7 @@ const Result = () => {
   }, [loading])
   const navigate = useNavigate()
   const textareaRef = useRef(null)
+  const referenceImageInputRef = useRef(null)
   const [historyItems, setHistoryItems] = useState([])
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState('')
@@ -215,11 +219,56 @@ const Result = () => {
     }
   }
 
+  const handleReferenceImage = async (event) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setHistoryError('Please choose a JPG, PNG or WebP reference photo.')
+      event.target.value = ''
+      return
+    }
+    try {
+      const bitmap = await createImageBitmap(file)
+      const scale = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+      const context = canvas.getContext('2d')
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+      bitmap.close()
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.84))
+      if (!blob) throw new Error('Could not prepare this reference image.')
+      if (blob.size > 2 * 1024 * 1024) throw new Error('Reference photo is too large. Choose a smaller image.')
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result)
+        reader.onerror = () => reject(new Error('Could not read the reference photo.'))
+        reader.readAsDataURL(blob)
+      })
+      setReferenceImage(dataUrl)
+      setReferencePreview(URL.createObjectURL(blob))
+      setReferenceFileName(file.name)
+      setHistoryError('')
+    } catch (error) {
+      setHistoryError(error.message || 'Unable to prepare the reference image.')
+    } finally {
+      event.target.value = ''
+    }
+  }
+
+  const clearReferenceImage = () => {
+    if (referencePreview) URL.revokeObjectURL(referencePreview)
+    setReferenceImage('')
+    setReferencePreview('')
+    setReferenceFileName('')
+    if (referenceImageInputRef.current) referenceImageInputRef.current.value = ''
+  }
+
   const onSubmitHandler = async (e) => {
     e?.preventDefault()
     if (!input.trim() || loading) return
     setLoading(true)
-    const result = await generateImage(input, { qualitySteps, exactText })
+    const result = await generateImage(input, { qualitySteps, exactText, ...(referenceImage ? { referenceImage } : {}) })
     if (result) {
       setIsImageLoaded(true)
       setImage(result)
@@ -468,6 +517,28 @@ const Result = () => {
             <p className="mt-2 text-xs text-gray-400">Enter names, dates or wording separately so the prompt enhancer can preserve them. AI image models may still misspell text; proofread important invitation wording.</p>
           </div>
 
+          <div className="rounded-2xl border border-blue-100 bg-white p-5 shadow-sm">
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <label className="text-sm font-semibold text-gray-700">Reference photo (optional)</label>
+              <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-semibold text-blue-700">Identity reference</span>
+            </div>
+            <p className="mb-3 text-xs leading-relaxed text-gray-500">Upload a clear photo of the person you want to keep recognizable. Reference mode uses FLUX.2 Klein with image guidance instead of text-only generation.</p>
+            <input ref={referenceImageInputRef} type="file" accept="image/png,image/jpeg,image/webp" onChange={handleReferenceImage} disabled={loading} className="hidden" />
+            {referencePreview ? (
+              <div className="flex items-center gap-3 rounded-xl border border-gray-100 bg-gray-50 p-2">
+                <img src={referencePreview} alt="Reference photo preview" className="h-20 w-20 rounded-lg object-cover" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-semibold text-gray-700">{referenceFileName || 'Reference photo selected'}</p>
+                  <p className="mt-1 text-[11px] text-green-600">Ready for reference generation</p>
+                  <button type="button" onClick={clearReferenceImage} disabled={loading} className="mt-2 text-xs font-semibold text-rose-600">Remove photo</button>
+                </div>
+              </div>
+            ) : (
+              <button type="button" onClick={() => referenceImageInputRef.current?.click()} disabled={loading} className="w-full rounded-xl border border-dashed border-blue-300 bg-blue-50/50 px-4 py-5 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50">＋ Upload reference photo</button>
+            )}
+            <p className="mt-2 text-[11px] text-gray-400">JPG, PNG or WebP. Resized privately in your browser to fit the model's 512 × 512 reference limit. Use photos you have permission to use.</p>
+          </div>
+
           <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
             <div className="mb-3 flex items-center justify-between gap-3">
               <p className="text-sm font-semibold text-gray-700">Prompt tools</p>
@@ -498,7 +569,7 @@ const Result = () => {
 
           <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
             <p className="mb-1 text-sm font-semibold text-gray-700">Generation quality</p>
-            <p className="mb-3 text-xs text-gray-400">Choose the number of FLUX.1 Schnell inference steps. More steps can improve detail but take longer.</p>
+            <p className="mb-3 text-xs text-gray-400">Choose the FLUX.1 Schnell inference steps. Reference-photo mode uses FLUX.2 Klein (fixed 4 steps).</p>
             <div className="grid grid-cols-3 gap-2">
               {[[2, 'Fast', 'Quick drafts'], [4, 'Balanced', 'Recommended'], [8, 'Detailed', 'More refinement']].map(([steps, label, hint]) => (
                 <button key={steps} type="button" onClick={() => setQualitySteps(steps)} disabled={loading} className={'rounded-xl border px-2 py-3 text-xs transition ' + (qualitySteps === steps ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-gray-200 text-gray-600 hover:border-blue-300')}>
@@ -508,7 +579,7 @@ const Result = () => {
                 </button>
               ))}
             </div>
-            <p className="mt-3 text-[11px] text-gray-400">The current FLUX.1 Schnell model uses a fixed output size and does not support aspect-ratio selection.</p>
+            <p className="mt-3 text-[11px] text-gray-400">With a reference photo, SentroxAI switches to FLUX.2 Klein and uses the uploaded photo as visual guidance.</p>
           </div>
 
           {/* Credits Info */}
