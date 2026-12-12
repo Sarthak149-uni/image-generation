@@ -15,6 +15,7 @@ const allowedOrigins = [
     'http://localhost:5173'
 ].filter(Boolean);
 
+app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(express.json({ limit: '8mb' }));
 app.use(cors({
