@@ -6,6 +6,7 @@ import {
     createUpiRequest,
     getMyTransactions,
     getPendingUpiRequests,
+    getAdminOverview,
     reviewUpiRequest
 } from "../controllers/billingController.js";
 
@@ -16,6 +17,13 @@ billingRouter.post("/upi-request", authUser, createUpiRequest);
 billingRouter.get("/transactions", authUser, getMyTransactions);
 
 // Admin-only routes
+billingRouter.get(
+    "/admin/overview",
+    authUser,
+    adminOnly,
+    getAdminOverview
+);
+
 billingRouter.get(
     "/admin/upi-requests",
     authUser,
