@@ -25,6 +25,7 @@ const examplePrompts = [
 
 const Result = () => {
   const [input, setInput] = useState('')
+  const [exactText, setExactText] = useState('')
   const [loading, setLoading] = useState(false)
   const [isImageLoaded, setIsImageLoaded] = useState(false)
   const [image, setImage] = useState(null)
@@ -153,7 +154,7 @@ const Result = () => {
     if (!prompt || enhancingPrompt) return
     setEnhancingPrompt(true)
     try {
-      const { data } = await axios.post(backendUrl + '/api/image/enhance-prompt', { prompt }, { headers: { token } })
+      const { data } = await axios.post(backendUrl + '/api/image/enhance-prompt', { prompt, exactText }, { headers: { token } })
       if (data.success && data.prompt) setInput(data.prompt)
     } catch (error) {
       setHistoryError(error.response?.data?.message || 'AI prompt enhancement is unavailable right now.')
@@ -218,7 +219,7 @@ const Result = () => {
     e?.preventDefault()
     if (!input.trim() || loading) return
     setLoading(true)
-    const result = await generateImage(input, { qualitySteps })
+    const result = await generateImage(input, { qualitySteps, exactText })
     if (result) {
       setIsImageLoaded(true)
       setImage(result)
@@ -243,6 +244,7 @@ const Result = () => {
     setIsImageLoaded(false)
     setImage(null)
     setInput('')
+    setExactText('')
     setUsedPrompt('')
   }
 
@@ -450,6 +452,47 @@ const Result = () => {
               >
                 Clear
               </button>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+            <label className="mb-2 block text-sm font-semibold text-gray-700">Exact text / names to appear in the image</label>
+            <input
+              value={exactText}
+              onChange={e => setExactText(e.target.value)}
+              placeholder="Example: Tanishk Weds Tanya"
+              maxLength={160}
+              disabled={loading}
+              className="w-full rounded-xl border border-gray-200 px-3 py-3 text-sm text-gray-700 outline-none focus:border-blue-400 disabled:opacity-50"
+            />
+            <p className="mt-2 text-xs text-gray-400">Enter names, dates or wording separately so the prompt enhancer can preserve them. AI image models may still misspell text; proofread important invitation wording.</p>
+          </div>
+
+          <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <p className="text-sm font-semibold text-gray-700">Prompt tools</p>
+              <span className="text-xs text-gray-400">AI-assisted</span>
+            </div>
+            <button
+              type="button"
+              onClick={enhancePrompt}
+              disabled={!input.trim() || enhancingPrompt || loading}
+              className="w-full rounded-xl border border-purple-200 bg-purple-50 px-4 py-3 text-sm font-semibold text-purple-700 transition hover:bg-purple-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {enhancingPrompt ? '✨ Enhancing your prompt…' : '✨ Enhance prompt with AI'}
+            </button>
+            <p className="mt-2 text-xs text-gray-400">Improves composition and detail without using an image-generation credit.</p>
+          </div>
+
+          <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+            <p className="mb-3 text-sm font-semibold text-gray-700">Style presets</p>
+            <div className="flex flex-wrap gap-2">
+              {stylePresets.map(preset => (
+                <button key={preset.label} type="button" onClick={() => handleStyleTag(preset.tag)} disabled={loading}
+                  className="rounded-full border border-gray-200 px-3 py-2 text-xs text-gray-600 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-50">
+                  {preset.label}
+                </button>
+              ))}
             </div>
           </div>
 
