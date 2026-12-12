@@ -4,6 +4,7 @@ import fs from 'fs'
 import FormData from 'form-data'
 import { InferenceClient } from '@huggingface/inference'
 import userModel from '../models/userModel.js'
+import imageHistoryModel from '../models/imageHistoryModel.js'
 
 const CLIPDROP_URL = 'https://clipdrop-api.co/text-to-image/v1'
 const MAX_PROMPT_LENGTH = 1000
@@ -238,6 +239,19 @@ export const generateImage = async (req, res) => {
 
         // Try primary and fallback providers.
         const generated = await generateUsingProviders(prompt)
+
+        // Keep a private per-user history record for the admin console.
+        // If history persistence fails, do not discard a successfully generated image.
+        try {
+            await imageHistoryModel.create({
+                userId,
+                prompt,
+                provider: generated.provider,
+                imageData: generated.resultImage,
+            })
+        } catch (historyError) {
+            console.error('Image history persistence failed:', historyError.message)
+        }
 
         return res.status(200).json({
             success: true,
