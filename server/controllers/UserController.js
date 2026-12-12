@@ -131,9 +131,15 @@ const userCredits = async (req, res) => {
             });
         }
 
+        const isAdmin = Boolean(
+            process.env.ADMIN_EMAIL &&
+            user.email.toLowerCase() === process.env.ADMIN_EMAIL.trim().toLowerCase()
+        );
+
         return res.json({
             success: true,
             credits: user.creditBalance,
+            isAdmin,
             user: { name: user.name }
         });
 
