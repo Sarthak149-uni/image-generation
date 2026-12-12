@@ -20,7 +20,7 @@ const registerUser = async (req, res) => {
             password: await bcrypt.hash(password, 12),
             creditBalance: 50
         });
-        return res.status(201).json({ success: true, token: issueToken(user), user: { name: user.name } });
+        return res.status(201).json({ success: true, token: issueToken(user), user: { name: user.name, email: user.email } });
     } catch (error) {
         if (error.code === 11000) return res.status(409).json({ success: false, message: "Email is already registered." });
         console.error("Registration error:", error);
