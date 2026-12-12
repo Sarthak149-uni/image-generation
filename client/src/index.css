@@ -200,3 +200,10 @@ html[data-theme='dark'] #image-history button.bg-white {
 html[data-theme='dark'] #image-history .border-dashed { background: var(--surface-muted) !important; }
 html[data-theme='dark'] #image-history .bg-blue-50 { background-color: #172d49 !important; }
 html[data-theme='dark'] #image-history .text-blue-600 { color: #93c5fd !important; }
+
+/* Gallery thumbnail and filter refinements */
+#image-history input, #image-history select { color: var(--text-primary); }
+html[data-theme='dark'] #image-history input,
+html[data-theme='dark'] #image-history select { background: #132137 !important; color: var(--text-primary) !important; border-color: var(--border-color) !important; }
+html[data-theme='dark'] #image-history .bg-gray-50 { background: var(--surface-muted) !important; }
+html[data-theme='dark'] #image-history .text-gray-700 { color: var(--text-primary) !important; }
