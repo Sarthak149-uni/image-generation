@@ -48,7 +48,7 @@ const userCredits = async (req, res) => {
         const user = await userModel.findById(req.userId).select("name email creditBalance");
         if (!user) return res.status(404).json({ success: false, message: "User not found." });
         const isAdmin = Boolean(process.env.ADMIN_EMAIL && user.email.toLowerCase() === process.env.ADMIN_EMAIL.trim().toLowerCase());
-        return res.json({ success: true, credits: user.creditBalance, isAdmin, user: { name: user.name } });
+        return res.json({ success: true, credits: user.creditBalance, isAdmin, user: { name: user.name, email: user.email } });
     } catch (error) {
         console.error("Credit retrieval error:", error);
         return res.status(500).json({ success: false, message: "Unable to retrieve credits." });
