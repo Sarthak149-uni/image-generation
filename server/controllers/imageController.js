@@ -335,7 +335,7 @@ export const getMyHistoryImageFile = async (req, res) => {
             userId: req.userId
         }).select("imageData").lean();
         if (!image?.imageData) return res.status(404).json({ success: false, message: "Saved image not found." });
-        const match = image.imageData.match(/^data:(image\\/[a-zA-Z0-9.+-]+);base64,(.+)$/s);
+        const match = image.imageData.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/s);
         if (!match) return res.status(422).json({ success: false, message: "Saved image format is invalid." });
         const buffer = Buffer.from(match[2], "base64");
         res.set("Content-Type", match[1]);
