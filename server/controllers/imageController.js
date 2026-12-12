@@ -409,7 +409,7 @@ export const saveMyCollections = async (req, res) => {
             return res.status(400).json({ success: false, message: 'A valid collections object is required.' });
         }
         const entries = Object.entries(collections);
-        if (entries.length > 500 || entries.some(([id, name]) => !/^[a-f\\d]{24}$/i.test(id) || typeof name !== 'string' || !['Unsorted', 'Concepts', 'Final picks', 'Inspiration'].includes(name))) {
+        if (entries.length > 500 || entries.some(([id, name]) => !/^[a-f\d]{24}$/i.test(id) || typeof name !== 'string' || !['Unsorted', 'Concepts', 'Final picks', 'Inspiration'].includes(name))) {
             return res.status(400).json({ success: false, message: 'Collection data is invalid.' });
         }
         const UserCollections = (await import('../models/userCollectionsModel.js')).default;
