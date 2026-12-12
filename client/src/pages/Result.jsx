@@ -37,6 +37,12 @@ const Result = () => {
   const [historyItems, setHistoryItems] = useState([])
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState('')
+  const [thumbnailUrls, setThumbnailUrls] = useState({})
+  const [historySearch, setHistorySearch] = useState('')
+  const [historyFilter, setHistoryFilter] = useState('all')
+  const [collections, setCollections] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('sentrox-image-collections') || '{}') } catch { return {} }
+  })
 
   const loadHistory = useCallback(async () => {
     if (!token || !backendUrl) return
@@ -53,6 +59,60 @@ const Result = () => {
   }, [token, backendUrl])
 
   useEffect(() => { loadHistory() }, [loadHistory])
+
+  useEffect(() => {
+    let active = true
+    const loadThumbnails = async () => {
+      const missing = historyItems.filter(item => !thumbnailUrls[item._id])
+      if (!missing.length) return
+      const loaded = {}
+      await Promise.all(missing.map(async item => {
+        try {
+          const response = await axios.get(backendUrl + '/api/image/history/' + item._id + '/image', {
+            headers: { token }, responseType: 'blob'
+          })
+          loaded[item._id] = URL.createObjectURL(response.data)
+        } catch (error) {
+          console.warn('Gallery thumbnail unavailable:', item._id)
+        }
+      }))
+      if (active) setThumbnailUrls(current => ({ ...current, ...loaded }))
+      else Object.values(loaded).forEach(URL.revokeObjectURL)
+    }
+    if (historyItems.length) loadThumbnails()
+    return () => { active = false }
+  }, [historyItems, token, backendUrl])
+
+  useEffect(() => () => Object.values(thumbnailUrls).forEach(URL.revokeObjectURL), [thumbnailUrls])
+
+  const toggleFavorite = async (event, imageId) => {
+    event.stopPropagation()
+    try {
+      const response = await axios.patch(backendUrl + '/api/image/history/' + imageId + '/favorite', {}, { headers: { token } })
+      if (response.data.success) setHistoryItems(items => items.map(item => item._id === imageId ? { ...item, isFavorite: response.data.isFavorite } : item))
+    } catch (error) {
+      setHistoryError(error.response?.data?.message || 'Unable to update favorite.')
+    }
+  }
+
+  const saveCollection = (imageId, collection) => {
+    const next = { ...collections, [imageId]: collection }
+    setCollections(next)
+    localStorage.setItem('sentrox-image-collections', JSON.stringify(next))
+  }
+
+  const enhancePrompt = () => {
+    const prompt = input.trim()
+    if (!prompt) return
+    const suffix = 'Create a cohesive, visually striking composition with clear subject focus, thoughtful lighting, rich but balanced colors, refined details, and professional visual quality.'
+    setInput(prompt + (prompt.toLowerCase().includes('lighting') ? ', cohesive composition, clear subject focus, balanced colors, refined details, professional visual quality' : '. ' + suffix))
+    textareaRef.current?.focus()
+  }
+
+  const visibleHistory = historyItems.filter(item =>
+    item.prompt.toLowerCase().includes(historySearch.toLowerCase()) &&
+    (historyFilter === 'all' || item.isFavorite)
+  )
 
   const openHistoryImage = async (imageId) => {
     try {
@@ -308,6 +368,11 @@ const Result = () => {
             </div>
           </div>
 
+          <button type="button" onClick={enhancePrompt} disabled={!input.trim() || loading}
+            className="self-start inline-flex items-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-4 py-2.5 text-xs font-semibold text-violet-700 transition hover:bg-violet-100 disabled:opacity-40">
+            ✨ Enhance prompt wording
+          </button>
+
           {/* Style Presets Card */}
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
             <p className="text-sm font-semibold text-gray-700 mb-3">Style Presets</p>
@@ -391,8 +456,15 @@ const Result = () => {
             {historyLoading ? 'Refreshing…' : '↻ Refresh gallery'}
           </button>
         </div>
+        <div className="mb-5 flex flex-col gap-3 sm:flex-row">
+          <input value={historySearch} onChange={e => setHistorySearch(e.target.value)} placeholder="Search your prompts..." className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-400" />
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setHistoryFilter('all')} className={'rounded-xl px-4 py-2 text-sm font-semibold ' + (historyFilter === 'all' ? 'bg-blue-600 text-white' : 'border border-gray-200 bg-white text-gray-600')}>All</button>
+            <button type="button" onClick={() => setHistoryFilter('favorites')} className={'rounded-xl px-4 py-2 text-sm font-semibold ' + (historyFilter === 'favorites' ? 'bg-blue-600 text-white' : 'border border-gray-200 bg-white text-gray-600')}>♥ Favorites</button>
+          </div>
+        </div>
         {historyError && <p role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{historyError}</p>}
-        {historyLoading && historyItems.length === 0 ? (
+        {historyLoading && visibleHistory.length === 0 ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
             {Array.from({ length: 4 }).map((_, index) => <div key={index} className="aspect-square rounded-2xl bg-gray-100 animate-pulse" />)}
           </div>
@@ -404,11 +476,12 @@ const Result = () => {
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-            {historyItems.map((item) => (
+            {visibleHistory.map((item) => (
               <button key={item._id} type="button" onClick={() => openHistoryImage(item._id)}
                 className="group overflow-hidden rounded-2xl border border-gray-200 bg-white text-left shadow-sm transition-all hover:-translate-y-1 hover:border-blue-300 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                <div className="flex aspect-square items-center justify-center bg-gradient-to-br from-blue-50 to-violet-50">
-                  <span className="text-3xl text-blue-300">▧</span>
+                <div className="relative aspect-square overflow-hidden bg-gradient-to-br from-blue-50 to-violet-50">
+                  {thumbnailUrls[item._id] ? <img src={thumbnailUrls[item._id]} alt={item.prompt} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" /> : <div className="flex h-full items-center justify-center text-3xl text-blue-300">▧</div>}
+                  <button type="button" aria-label={item.isFavorite ? 'Remove from favorites' : 'Add to favorites'} onClick={event => toggleFavorite(event, item._id)} className="absolute right-2 top-2 rounded-full bg-black/55 px-2.5 py-1.5 text-lg text-white backdrop-blur hover:bg-black/75">{item.isFavorite ? '♥' : '♡'}</button>
                 </div>
                 <div className="p-3">
                   <p className="line-clamp-2 min-h-10 text-xs font-medium leading-5 text-gray-700">{item.prompt}</p>
@@ -416,6 +489,10 @@ const Result = () => {
                     <span>{item.provider || 'AI generated'}</span>
                     <span>{new Date(item.createdAt).toLocaleDateString()}</span>
                   </div>
+                  <select aria-label="Assign collection" value={collections[item._id] || 'Unsorted'} onClick={event => event.stopPropagation()} onChange={event => saveCollection(item._id, event.target.value)} className="mt-2 w-full rounded-lg border border-gray-100 bg-gray-50 px-2 py-1.5 text-[11px] text-gray-600">
+                    <option>Unsorted</option><option>Concepts</option><option>Final picks</option><option>Inspiration</option>
+                  </select>
+                  <span className="mt-2 block text-[11px] font-semibold text-blue-600">Open prompt to regenerate ↗</span>
                 </div>
               </button>
             ))}
