@@ -122,7 +122,7 @@ const generateWithCloudflareReference = async (prompt, referenceImage) => {
         throw new Error('Cloudflare Workers AI credentials are not configured for reference generation.');
     }
 
-    const match = /^data:(image\\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(referenceImage || '');
+    const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(referenceImage || '');
     if (!match) throw new Error('Upload a valid JPG, PNG or WebP reference photo.');
     const imageBuffer = Buffer.from(match[2], 'base64');
     if (!imageBuffer.length || imageBuffer.length > 2 * 1024 * 1024) {
