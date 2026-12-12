@@ -10,6 +10,7 @@ const AppContextProvider = (props) => {
     const [showLogin, setShowLogin] = useState(false)
     const [token, setToken] = useState(localStorage.getItem('token'))
     const [user, setUser] = useState(null)
+    const [isAdmin, setIsAdmin] = useState(false)
 
     const [credit, setCredit] = useState(false)
 
@@ -23,6 +24,7 @@ const AppContextProvider = (props) => {
             if (data.success) {
                 setCredit(data.credits)
                 setUser(data.user)
+                setIsAdmin(Boolean(data.isAdmin))
             }
 
         } catch (error) {
@@ -56,6 +58,7 @@ const AppContextProvider = (props) => {
         localStorage.removeItem('token')
         setToken('')
         setUser(null)
+        setIsAdmin(false)
     }
 
     useEffect(()=>{
@@ -67,6 +70,7 @@ const AppContextProvider = (props) => {
     const value = {
         token, setToken,
         user, setUser,
+        isAdmin,
         showLogin, setShowLogin,
         credit, setCredit,
         loadCreditsData,
