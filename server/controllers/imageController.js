@@ -74,7 +74,7 @@ const generateWithHuggingFace = async (prompt) => {
 }
 
 // Provider 3: Cloudflare Workers AI (FLUX.1 Schnell)
-const generateWithCloudflare = async (prompt) => {
+const generateWithCloudflare = async (prompt, dimensions = {}) => {
     const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
     const apiToken = process.env.CLOUDFLARE_API_TOKEN;
     const model = process.env.CLOUDFLARE_MODEL ||
@@ -86,7 +86,7 @@ const generateWithCloudflare = async (prompt) => {
 
     const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`;
 
-    const response = await axios.post(endpoint, { prompt }, {
+    const response = await axios.post(endpoint, { prompt, ...dimensions }, {
         headers: {
             Authorization: `Bearer ${apiToken}`,
             'Content-Type': 'application/json',
@@ -109,7 +109,7 @@ const generateWithCloudflare = async (prompt) => {
 }
 
 // Select and execute providers
-const generateUsingProviders = async (prompt) => {
+const generateUsingProviders = async (prompt, dimensions = {}) => {
     let providers = []
 
     if (imageProvider === 'clipdrop') {
@@ -145,7 +145,7 @@ const generateUsingProviders = async (prompt) => {
             }
 
             if (provider === 'cloudflare') {
-                return await generateWithCloudflare(prompt)
+                return await generateWithCloudflare(prompt, dimensions)
             }
         } catch (error) {
             console.error(
@@ -238,7 +238,7 @@ export const generateImage = async (req, res) => {
         }
 
         // Try primary and fallback providers.
-        const generated = await generateUsingProviders(prompt)
+        const allowedSizes = { square: { width: 1024, height: 1024 }, portrait: { width: 768, height: 1024 }, landscape: { width: 1024, height: 768 } }\n        const dimensions = allowedSizes[req.body.aspectRatio] || allowedSizes.square\n        const generated = await generateUsingProviders(prompt, dimensions)
 
         // Keep a private per-user history record for the admin console.
         // If history persistence fails, do not discard a successfully generated image.
