@@ -360,3 +360,66 @@ export const toggleMyHistoryFavorite = async (req, res) => {
         return res.status(400).json({ success: false, message: "Unable to update favorite." });
     }
 };
+
+
+// Use the configured Cloudflare Workers AI account to turn a rough idea into a
+// detailed image-generation prompt. No image-generation credits are consumed.
+export const enhanceImagePrompt = async (req, res) => {
+    const prompt = typeof req.body.prompt === 'string' ? req.body.prompt.trim() : '';
+    if (!prompt) return res.status(400).json({ success: false, message: 'Enter a prompt to enhance.' });
+    if (prompt.length > MAX_PROMPT_LENGTH) return res.status(400).json({ success: false, message: 'Prompt must be 1000 characters or fewer.' });
+    const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+    const apiToken = process.env.CLOUDFLARE_API_TOKEN;
+    if (!accountId || !apiToken) return res.status(503).json({ success: false, message: 'AI prompt enhancement is not configured on the server.' });
+    try {
+        const model = process.env.CLOUDFLARE_TEXT_MODEL || '@cf/meta/llama-3.1-8b-instruct';
+        const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`;
+        const response = await axios.post(endpoint, {
+            messages: [
+                { role: 'system', content: 'You are an expert text-to-image prompt engineer. Rewrite the user idea as one clear, vivid, production-ready image prompt. Preserve the original subject and intent. Add useful composition, lighting, atmosphere, camera or artistic details only when appropriate. Do not add commentary, quotes, headings, or negative prompts. Return only the improved prompt, at most 1000 characters.' },
+                { role: 'user', content: prompt }
+            ],
+            max_tokens: 350
+        }, { headers: { Authorization: `Bearer ${apiToken}`, 'Content-Type': 'application/json' }, timeout: 30000 });
+        const enhanced = response.data?.result?.response?.trim();
+        if (!response.data?.success || !enhanced) throw new Error(response.data?.errors?.[0]?.message || 'The AI returned an empty prompt.');
+        return res.json({ success: true, prompt: enhanced.slice(0, MAX_PROMPT_LENGTH) });
+    } catch (error) {
+        console.error('Prompt enhancement error:', error.message);
+        return res.status(502).json({ success: false, message: 'AI prompt enhancement is temporarily unavailable.' });
+    }
+};
+
+export const getMyCollections = async (req, res) => {
+    try {
+        const UserCollections = (await import('../models/userCollectionsModel.js')).default;
+        const record = await UserCollections.findOne({ userId: req.userId }).lean();
+        return res.json({ success: true, collections: record?.collections || {} });
+    } catch (error) {
+        console.error('Collection retrieval error:', error.message);
+        return res.status(500).json({ success: false, message: 'Unable to load your collections.' });
+    }
+};
+
+export const saveMyCollections = async (req, res) => {
+    try {
+        const collections = req.body.collections;
+        if (!collections || typeof collections !== 'object' || Array.isArray(collections)) {
+            return res.status(400).json({ success: false, message: 'A valid collections object is required.' });
+        }
+        const entries = Object.entries(collections);
+        if (entries.length > 500 || entries.some(([id, name]) => !/^[a-f\\d]{24}$/i.test(id) || typeof name !== 'string' || !['Unsorted', 'Concepts', 'Final picks', 'Inspiration'].includes(name))) {
+            return res.status(400).json({ success: false, message: 'Collection data is invalid.' });
+        }
+        const UserCollections = (await import('../models/userCollectionsModel.js')).default;
+        await UserCollections.findOneAndUpdate(
+            { userId: req.userId },
+            { $set: { collections } },
+            { upsert: true, new: true, runValidators: true }
+        );
+        return res.json({ success: true, collections });
+    } catch (error) {
+        console.error('Collection save error:', error.message);
+        return res.status(500).json({ success: false, message: 'Unable to save your collections.' });
+    }
+};
