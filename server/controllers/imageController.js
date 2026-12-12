@@ -6,10 +6,11 @@ import {
 
 const MAX_PROMPT_LENGTH = 1000;
 
-// Main image-generation controller
+// Main image-generation controller.
+// The authenticated user ID comes from auth middleware, never from client input.
 export const generateImage = async (req, res) => {
-    const userId = req.body.userId;
-    const prompt = typeof req.body.prompt === 'string'
+    const userId = req.userId;
+    const prompt = typeof req.body?.prompt === 'string'
         ? req.body.prompt.trim()
         : '';
 
@@ -41,14 +42,14 @@ export const generateImage = async (req, res) => {
     if (!configuredProviders.length) {
         return res.status(503).json({
             success: false,
-            message: 'No image-generation provider is configured. Configure RunPod or Clipdrop.'
+            message: 'Cloudflare Workers AI is not configured. Please contact the administrator.'
         });
     }
 
     let reservedUser;
 
     try {
-        // Reserve one credit atomically before starting a paid GPU/API request.
+        // Atomically reserve one credit before making the inference request.
         reservedUser = await userModel.findOneAndUpdate(
             { _id: userId, creditBalance: { $gt: 0 } },
             { $inc: { creditBalance: -1 } },
@@ -85,7 +86,7 @@ export const generateImage = async (req, res) => {
             creditBalance: reservedUser.creditBalance
         });
     } catch (error) {
-        // Return the reserved credit if every configured provider fails.
+        // Refund the reserved credit if inference fails.
         if (reservedUser) {
             try {
                 await userModel.updateOne(
@@ -97,7 +98,7 @@ export const generateImage = async (req, res) => {
             }
         }
 
-        console.error('Image generation error:', error.message);
+        console.error('Cloudflare image generation error:', error.message);
 
         return res.status(502).json({
             success: false,
