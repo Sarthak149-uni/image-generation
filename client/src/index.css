@@ -175,3 +175,28 @@ html[data-theme='dark'] .text-blue-700 { color: #93c5fd !important; }
 html[data-theme='dark'] .border-blue-100 { border-color: #29466b !important; }
 html[data-theme='dark'] .bg-amber-50 { background-color: #382b16 !important; }
 html[data-theme='dark'] .text-amber-800 { color: #fcd58a !important; }
+
+/* SentroxAI generation workspace */
+.sentrox-navbar {
+  background: color-mix(in srgb, var(--app-bg) 86%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--border-color) 72%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+html[data-theme='dark'] .sentrox-navbar { background: rgba(11, 18, 32, 0.86); }
+#image-history { scroll-margin-top: 100px; }
+.history-prompt-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+html[data-theme='dark'] .admin-tabbar,
+html[data-theme='dark'] #image-history .bg-white,
+html[data-theme='dark'] #image-history button.bg-white {
+  background-color: var(--surface) !important;
+  border-color: var(--border-color) !important;
+}
+html[data-theme='dark'] #image-history .border-dashed { background: var(--surface-muted) !important; }
+html[data-theme='dark'] #image-history .bg-blue-50 { background-color: #172d49 !important; }
+html[data-theme='dark'] #image-history .text-blue-600 { color: #93c5fd !important; }
