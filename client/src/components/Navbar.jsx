@@ -5,7 +5,7 @@ import { AppContext } from '../context/AppContext'
 
 const Navbar = () => {
 
-    const { setShowLogin, user, credit, logout } = useContext(AppContext)
+    const { setShowLogin, user, credit, logout, isAdmin } = useContext(AppContext)
 
     const navigate = useNavigate()
 
@@ -26,7 +26,12 @@ const Navbar = () => {
                             <div className='relative group'>
                                 <img className='w-10 drop-shadow' src={assets.profile_icon} alt="" />
                                 <div className='absolute hidden group-hover:block top-0 right-0 z-10 text-black rounded  pt-12'>
-                                    <ul className='list-none m-0 p-2 bg-white rounded-md border  text-sm'>
+                                    <ul className='list-none m-0 p-2 bg-white rounded-md border text-sm min-w-40'>
+                                        {isAdmin && (
+                                            <li className='py-1 px-2 cursor-pointer pr-10 hover:text-blue-600'>
+                                                <Link to='/admin'>Admin Dashboard</Link>
+                                            </li>
+                                        )}
                                         <li onClick={logout} className='py-1 px-2 cursor-pointer pr-10'>Logout</li>
                                     </ul>
                                 </div>
