@@ -25,6 +25,7 @@ const Navbar = () => {
                     {user && <>
                         <Link to='/result' className='hidden rounded-full px-3 py-2 text-sm font-semibold text-gray-600 transition hover:bg-blue-50 hover:text-blue-600 sm:inline-flex'>Create</Link>
                         <Link to='/result#image-history' className='hidden rounded-full px-3 py-2 text-sm font-semibold text-gray-600 transition hover:bg-blue-50 hover:text-blue-600 sm:inline-flex'>My gallery</Link>
+                        <Link to='/workspace' className='hidden rounded-full px-3 py-2 text-sm font-semibold text-gray-600 transition hover:bg-blue-50 hover:text-blue-600 sm:inline-flex'>Workspace</Link>
                         <Link to='/buy' className='hidden rounded-full px-3 py-2 text-sm font-semibold text-gray-600 transition hover:bg-blue-50 hover:text-blue-600 sm:inline-flex'>Pricing</Link>
                     </>}
 
@@ -55,6 +56,7 @@ const Navbar = () => {
                                     </div>
                                     <Link onClick={() => setMenuOpen(false)} to='/result' className='block rounded-xl px-3 py-2.5 hover:bg-blue-50 hover:text-blue-600 sm:hidden'>Create image</Link>
                                     <Link onClick={() => setMenuOpen(false)} to='/result#image-history' className='block rounded-xl px-3 py-2.5 hover:bg-blue-50 hover:text-blue-600 sm:hidden'>My gallery</Link>
+                                    <Link onClick={() => setMenuOpen(false)} to='/workspace' className='block rounded-xl px-3 py-2.5 hover:bg-blue-50 hover:text-blue-600'>My workspace</Link>
                                     <Link onClick={() => setMenuOpen(false)} to='/buy' className='block rounded-xl px-3 py-2.5 hover:bg-blue-50 hover:text-blue-600'>Buy credits / Payments</Link>
                                     {isAdmin && <Link onClick={() => setMenuOpen(false)} to='/admin' className='block rounded-xl px-3 py-2.5 hover:bg-blue-50 hover:text-blue-600'>Admin dashboard</Link>}
                                     <button onClick={signOut} className='mt-1 w-full rounded-xl px-3 py-2.5 text-left text-rose-600 hover:bg-rose-50'>Sign out</button>
