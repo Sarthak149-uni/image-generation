@@ -1,10 +1,8 @@
-
 import express from "express";
 import authUser from "../middlewares/auth.js";
 import adminOnly from "../middlewares/admin.js";
 
 import {
-    demoPurchase,
     createUpiRequest,
     getMyTransactions,
     getPendingUpiRequests,
@@ -14,7 +12,6 @@ import {
 const billingRouter = express.Router();
 
 // Authenticated user routes
-billingRouter.post("/demo-purchase", authUser, demoPurchase);
 billingRouter.post("/upi-request", authUser, createUpiRequest);
 billingRouter.get("/transactions", authUser, getMyTransactions);
 
