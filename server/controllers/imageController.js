@@ -110,71 +110,6 @@ const generateWithCloudflare = async (prompt, qualitySteps = 4) => {
     };
 }
 
-// Reference-image generation: FLUX.2 Klein accepts up to four image references.
-// This dedicated path never silently falls back to text-only generation.
-const generateWithCloudflareReference = async (prompt, referenceImage) => {
-    const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
-    const apiToken = process.env.CLOUDFLARE_API_TOKEN;
-    const model = process.env.CLOUDFLARE_REFERENCE_MODEL ||
-        '@cf/black-forest-labs/flux-2-klein-4b';
-
-    if (!accountId || !apiToken) {
-        throw new Error('Cloudflare Workers AI credentials are not configured for reference generation.');
-    }
-
-    const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(referenceImage || '');
-    if (!match) throw new Error('Upload a valid JPG, PNG or WebP reference photo.');
-    const imageBuffer = Buffer.from(match[2], 'base64');
-    if (!imageBuffer.length || imageBuffer.length > 2 * 1024 * 1024) {
-        throw new Error('Reference image must be smaller than 2 MB after resizing.');
-    }
-
-    // Use the installed Node form-data package with a Buffer. Passing a
-    // Blob/File to this package causes "source.on is not a function".
-    const formData = new FormData();
-    formData.append('prompt', prompt);
-    formData.append('input_image_0', imageBuffer, {
-        filename: 'sentrox-reference.' +
-            (match[1] === 'image/jpeg' ? 'jpg' : match[1].split('/')[1]),
-        contentType: match[1],
-    });
-    formData.append('width', '1024');
-    formData.append('height', '1024');
-
-    const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`;
-    let responseData = {};
-    let responseStatus = 0;
-    try {
-        const response = await axios.post(endpoint, formData, {
-            headers: {
-                ...formData.getHeaders(),
-                Authorization: `Bearer ${apiToken}`,
-            },
-            timeout: 180000,
-            maxBodyLength: 5 * 1024 * 1024,
-            maxContentLength: 15 * 1024 * 1024,
-        });
-        responseData = response.data || {};
-        responseStatus = response.status;
-    } catch (error) {
-        responseData = error.response?.data || {};
-        responseStatus = error.response?.status || 0;
-        const providerMessage = responseData?.errors?.map(item => item.message).filter(Boolean).join('; ');
-        throw new Error(providerMessage || error.message || `Cloudflare reference generation failed (HTTP ${responseStatus}).`);
-    }
-    const imageBase64 = responseData?.result?.image;
-    if (responseStatus < 200 || responseStatus >= 300 || !responseData?.success ||
-        typeof imageBase64 !== 'string' || !imageBase64) {
-        const providerMessage = responseData?.errors?.map(item => item.message).filter(Boolean).join('; ');
-        throw new Error(providerMessage || `Cloudflare reference generation failed (HTTP ${responseStatus}).`);
-    }
-
-    return {
-        resultImage: `data:image/png;base64,${imageBase64}`,
-        provider: 'cloudflare-flux2-reference',
-    };
-}
-
 // Select and execute providers
 const generateUsingProviders = async (prompt, qualitySteps = 4) => {
     let providers = []
@@ -309,13 +244,7 @@ export const generateImage = async (req, res) => {
         // Try primary and fallback providers.
         const requestedSteps = Number(req.body.qualitySteps)
         const qualitySteps = [2, 4, 8].includes(requestedSteps) ? requestedSteps : 4
-        const referenceImage = typeof req.body.referenceImage === 'string' ? req.body.referenceImage : ''
-        const referencePrompt = referenceImage
-            ? `Use image 0 as the primary reference for the subject's identity, face, hair and distinctive appearance. Keep the same person recognizable and do not replace them with a different person. Change only the scene, pose, clothing and artistic direction requested here: ${prompt}. Preserve natural facial proportions and realistic photographic detail.`
-            : prompt
-        const generated = referenceImage
-            ? await generateWithCloudflareReference(referencePrompt, referenceImage)
-            : await generateUsingProviders(prompt, qualitySteps)
+        const generated = await generateUsingProviders(prompt, qualitySteps)
 
         // Keep a private per-user history record for the admin console.
         // If history persistence fails, do not discard a successfully generated image.
