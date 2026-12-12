@@ -1,4 +1,5 @@
-import React, { useContext, useState, useRef } from 'react'
+import React, { useContext, useState, useRef, useEffect, useCallback } from 'react'
+import axios from 'axios'
 import { assets } from '../assets/assets'
 import { AppContext } from '../context/AppContext'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -30,9 +31,43 @@ const Result = () => {
   const [usedPrompt, setUsedPrompt] = useState('')
   const [copied, setCopied] = useState(false)
 
-  const { generateImage, credit } = useContext(AppContext)
+  const { generateImage, credit, token, backendUrl } = useContext(AppContext)
   const navigate = useNavigate()
   const textareaRef = useRef(null)
+  const [historyItems, setHistoryItems] = useState([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState('')
+
+  const loadHistory = useCallback(async () => {
+    if (!token || !backendUrl) return
+    setHistoryLoading(true)
+    setHistoryError('')
+    try {
+      const { data } = await axios.get(backendUrl + '/api/image/history?limit=24', { headers: { token } })
+      if (data.success) setHistoryItems(data.images || [])
+    } catch (error) {
+      setHistoryError(error.response?.data?.message || 'Could not load your saved images.')
+    } finally {
+      setHistoryLoading(false)
+    }
+  }, [token, backendUrl])
+
+  useEffect(() => { loadHistory() }, [loadHistory])
+
+  const openHistoryImage = async (imageId) => {
+    try {
+      const { data } = await axios.get(backendUrl + '/api/image/history/' + imageId, { headers: { token } })
+      if (data.success && data.image) {
+        setImage(data.image.imageData)
+        setUsedPrompt(data.image.prompt)
+        setInput(data.image.prompt)
+        setIsImageLoaded(true)
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+      }
+    } catch (error) {
+      setHistoryError(error.response?.data?.message || 'Unable to open this saved image.')
+    }
+  }
 
   const onSubmitHandler = async (e) => {
     e?.preventDefault()
@@ -43,6 +78,7 @@ const Result = () => {
       setIsImageLoaded(true)
       setImage(result)
       setUsedPrompt(input)
+      await loadHistory()
     }
     setLoading(false)
   }
@@ -195,7 +231,7 @@ const Result = () => {
               >
                 <a
                   href={image}
-                  download="imagify-generated.png"
+                  download="sentroxai-generated.png"
                   className="flex-1 flex items-center justify-center gap-2 bg-gray-900 text-white py-3 rounded-xl text-sm font-medium hover:bg-gray-700 active:scale-95 transition-all"
                 >
                   <img src={assets.download_icon} alt="" className="w-4 invert" />
@@ -339,8 +375,53 @@ const Result = () => {
               <li>Add "cinematic", "4k", "detailed" for quality</li>
             </ul>
           </div>
+
         </motion.form>
       </div>
+
+      <section id="image-history" className="w-full max-w-5xl mt-16 mb-8">
+        <div className="flex flex-wrap items-end justify-between gap-4 mb-5">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-600 mb-2">Your creative library</p>
+            <h2 className="text-2xl sm:text-3xl font-bold text-gray-900">Recent generations</h2>
+            <p className="text-sm text-gray-500 mt-1">Your saved images are private to your account.</p>
+          </div>
+          <button type="button" onClick={loadHistory} disabled={historyLoading}
+            className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-600 hover:border-blue-300 hover:text-blue-600 disabled:opacity-50">
+            {historyLoading ? 'Refreshing…' : '↻ Refresh gallery'}
+          </button>
+        </div>
+        {historyError && <p role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{historyError}</p>}
+        {historyLoading && historyItems.length === 0 ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+            {Array.from({ length: 4 }).map((_, index) => <div key={index} className="aspect-square rounded-2xl bg-gray-100 animate-pulse" />)}
+          </div>
+        ) : historyItems.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-gray-200 bg-white/70 px-6 py-12 text-center">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-2xl">✦</div>
+            <h3 className="font-semibold text-gray-800">Your gallery is waiting</h3>
+            <p className="mt-1 text-sm text-gray-500">Images you generate will appear here automatically.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+            {historyItems.map((item) => (
+              <button key={item._id} type="button" onClick={() => openHistoryImage(item._id)}
+                className="group overflow-hidden rounded-2xl border border-gray-200 bg-white text-left shadow-sm transition-all hover:-translate-y-1 hover:border-blue-300 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <div className="flex aspect-square items-center justify-center bg-gradient-to-br from-blue-50 to-violet-50">
+                  <span className="text-3xl text-blue-300">▧</span>
+                </div>
+                <div className="p-3">
+                  <p className="line-clamp-2 min-h-10 text-xs font-medium leading-5 text-gray-700">{item.prompt}</p>
+                  <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-gray-400">
+                    <span>{item.provider || 'AI generated'}</span>
+                    <span>{new Date(item.createdAt).toLocaleDateString()}</span>
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   )
 }
