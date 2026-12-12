@@ -1,4 +1,3 @@
-
 import React, { useContext, useEffect, useState } from 'react'
 import { plans } from '../assets/assets'
 import { AppContext } from '../context/AppContext'
@@ -23,7 +22,7 @@ const BuyCredit = () => {
 
     const upiId = import.meta.env.VITE_UPI_ID
     const payeeName = import.meta.env.VITE_UPI_PAYEE_NAME
-    const qrImage = import.meta.env.VITE_UPI_QR_IMAGE_URL || '/upi-qr.png'
+    const qrImage = import.meta.env.VITE_UPI_QR_IMAGE_URL || '/upi-qr.jpeg'
 
     const headers = { headers: { token } }
 
@@ -48,43 +47,7 @@ const BuyCredit = () => {
         if (token) loadTransactions()
     }, [token])
 
-    // Free demo checkout
-    const handleDemoPurchase = async (planId) => {
-        if (!user) {
-            setShowLogin(true)
-            return
-        }
-
-        try {
-            setLoading(true)
-
-            const { data } = await axios.post(
-                `${backendUrl}/api/billing/demo-purchase`,
-                { planId },
-                headers
-            )
-
-            if (data.success) {
-                toast.success(
-                    `${data.creditsAdded} demo credits added!`
-                )
-
-                await loadCreditsData()
-                await loadTransactions()
-            } else {
-                toast.error(data.message)
-            }
-        } catch (error) {
-            toast.error(
-                error.response?.data?.message ||
-                'Demo checkout failed.'
-            )
-        } finally {
-            setLoading(false)
-        }
-    }
-
-    // Open UPI payment app
+    // Open UPI payment panel
     const openUPI = (plan) => {
         if (!user) {
             setShowLogin(true)
@@ -208,30 +171,13 @@ const BuyCredit = () => {
 
                         <button
                             disabled={loading}
-                            onClick={() =>
-                                handleDemoPurchase(plan.id)
-                            }
+                            onClick={() => openUPI(plan)}
                             className="w-full bg-blue-600 text-white
                             rounded-lg py-3 mt-7 font-medium
                             hover:bg-blue-700 disabled:opacity-50"
                         >
-                            Free Demo Checkout
-                        </button>
-
-                        <button
-                            disabled={loading}
-                            onClick={() => openUPI(plan)}
-                            className="w-full border border-gray-300
-                            text-gray-700 rounded-lg py-3 mt-3
-                            font-medium hover:bg-gray-50
-                            disabled:opacity-50"
-                        >
                             Pay with UPI
                         </button>
-
-                        <p className="text-xs text-gray-400 mt-3">
-                            Demo credits are not purchased credits.
-                        </p>
                     </div>
                 ))}
             </div>
@@ -262,9 +208,7 @@ const BuyCredit = () => {
                     </p>
 
                     <button
-                        onClick={() =>
-                            navigator.clipboard.writeText(upiId)
-                        }
+                        onClick={() => navigator.clipboard.writeText(upiId)}
                         className="text-blue-600 text-sm mt-2"
                     >
                         Copy UPI ID
