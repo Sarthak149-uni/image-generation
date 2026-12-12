@@ -129,30 +129,44 @@ const generateWithCloudflareReference = async (prompt, referenceImage) => {
         throw new Error('Reference image must be smaller than 2 MB after resizing.');
     }
 
-    // Node 20+ provides the web-standard FormData API. It accepts Blob/File,
-    // not a Node Buffer plus the legacy form-data package's options object.
-    const imageBlob = new Blob([imageBuffer], { type: match[1] });
+    // Use the installed Node form-data package with a Buffer. Passing a
+    // Blob/File to this package causes "source.on is not a function".
     const formData = new FormData();
     formData.append('prompt', prompt);
-    formData.append('input_image_0', imageBlob, 'sentrox-reference.' +
-        (match[1] === 'image/jpeg' ? 'jpg' : match[1].split('/')[1]));
+    formData.append('input_image_0', imageBuffer, {
+        filename: 'sentrox-reference.' +
+            (match[1] === 'image/jpeg' ? 'jpg' : match[1].split('/')[1]),
+        contentType: match[1],
+    });
     formData.append('width', '1024');
     formData.append('height', '1024');
 
     const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`;
-    const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${apiToken}` },
-        body: formData,
-        signal: AbortSignal.timeout(180000),
-    });
-
-    const responseData = await response.json().catch(() => ({}));
+    let responseData = {};
+    let responseStatus = 0;
+    try {
+        const response = await axios.post(endpoint, formData, {
+            headers: {
+                ...formData.getHeaders(),
+                Authorization: `Bearer ${apiToken}`,
+            },
+            timeout: 180000,
+            maxBodyLength: 5 * 1024 * 1024,
+            maxContentLength: 15 * 1024 * 1024,
+        });
+        responseData = response.data || {};
+        responseStatus = response.status;
+    } catch (error) {
+        responseData = error.response?.data || {};
+        responseStatus = error.response?.status || 0;
+        const providerMessage = responseData?.errors?.map(item => item.message).filter(Boolean).join('; ');
+        throw new Error(providerMessage || error.message || `Cloudflare reference generation failed (HTTP ${responseStatus}).`);
+    }
     const imageBase64 = responseData?.result?.image;
-    if (!response.ok || !responseData?.success ||
+    if (responseStatus < 200 || responseStatus >= 300 || !responseData?.success ||
         typeof imageBase64 !== 'string' || !imageBase64) {
         const providerMessage = responseData?.errors?.map(item => item.message).filter(Boolean).join('; ');
-        throw new Error(providerMessage || `Cloudflare reference generation failed (HTTP ${response.status}).`);
+        throw new Error(providerMessage || `Cloudflare reference generation failed (HTTP ${responseStatus}).`);
     }
 
     return {
