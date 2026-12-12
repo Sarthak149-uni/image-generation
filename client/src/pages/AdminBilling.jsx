@@ -4,12 +4,12 @@ import { toast } from 'react-toastify'
 import { AppContext } from '../context/AppContext'
 
 const tabs = [
-  ['overview', 'Overview'], ['users', 'Users'], ['images', 'Image history'],
-  ['payments', 'Payments'], ['analytics', 'Analytics'], ['security', 'Security']
+  ['overview', 'Overview', '◫'], ['users', 'Users', '♙'], ['images', 'Image history', '▧'],
+  ['payments', 'Payments', '₹'], ['analytics', 'Analytics', '▥'], ['security', 'Security', '◇']
 ]
 const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(value) || 0)
 const date = value => value ? new Date(value).toLocaleString('en-IN') : '—'
-const Stat = ({ label, value, note }) => <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"><p className="text-sm text-gray-500">{label}</p><p className="mt-2 text-3xl font-bold text-gray-900">{value}</p>{note && <p className="mt-1 text-xs text-gray-400">{note}</p>}</div>
+const Stat = ({ label, value, note }) => <div className="admin-stat-card rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"><p className="text-sm text-gray-500">{label}</p><p className="mt-2 text-3xl font-bold tracking-tight text-gray-900">{value}</p>{note && <p className="mt-1 text-xs text-gray-400">{note}</p>}</div>
 const Pill = ({ children, good }) => <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${good ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-700'}`}>{children}</span>
 
 export default function AdminBilling() {
@@ -114,13 +114,13 @@ export default function AdminBilling() {
   const filteredPayments = payments
 
   return <main className="min-h-[80vh] py-8">
-    <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
-      <div><span className="rounded-full border border-blue-100 bg-blue-50 px-3 py-1 text-xs font-bold tracking-wide text-blue-700">SENTROXAI CONTROL CENTER</span><h1 className="mt-3 text-3xl font-bold text-gray-900 sm:text-4xl">Admin dashboard</h1><p className="mt-2 text-sm text-gray-500">Manage users, generated content, payments and platform security.</p></div>
+    <div className="admin-page-header mb-7 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-blue-100/70 p-6 sm:p-7">
+      <div><span className="rounded-full border border-blue-100 bg-blue-50 px-3 py-1 text-xs font-bold tracking-wide text-blue-700">SENTROXAI CONTROL CENTER</span><h1 className="mt-3 text-3xl font-bold text-gray-900 sm:text-4xl">Admin dashboard</h1><p className="mt-2 text-sm text-gray-500">Manage users, generated content, payments and platform security.</p><p className="mt-3 inline-flex items-center gap-2 text-xs font-medium text-gray-500"><span className="h-2 w-2 rounded-full bg-emerald-500" /> Connected to SentroxAI API</p></div>
       <button onClick={refresh} disabled={loading} className="rounded-xl bg-gray-900 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{loading ? 'Refreshing…' : '↻ Refresh data'}</button>
     </div>
 
-    <div className="mb-6 flex gap-2 overflow-x-auto rounded-2xl border border-gray-100 bg-white p-2 shadow-sm">
-      {tabs.map(([key, label]) => <button key={key} onClick={() => setTab(key)} className={`shrink-0 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${tab === key ? 'bg-blue-600 text-white shadow' : 'text-gray-600 hover:bg-gray-50'}`}>{label}</button>)}
+    <div className="admin-tabbar mb-6 flex gap-2 overflow-x-auto rounded-2xl border border-gray-100 bg-white p-2 shadow-sm" role="tablist" aria-label="Admin dashboard sections">
+      {tabs.map(([key, label, icon]) => <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={`admin-tab shrink-0 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${tab === key ? 'bg-blue-600 text-white shadow' : 'text-gray-600 hover:bg-gray-50'}`}><span className="mr-2 opacity-80" aria-hidden="true">{icon}</span>{label}</button>)}
     </div>
 
     {tab === 'overview' && <section>
