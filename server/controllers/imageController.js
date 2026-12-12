@@ -74,7 +74,7 @@ const generateWithHuggingFace = async (prompt) => {
 }
 
 // Provider 3: Cloudflare Workers AI (FLUX.1 Schnell)
-const generateWithCloudflare = async (prompt, dimensions = {}) => {
+const generateWithCloudflare = async (prompt, qualitySteps = 4) => {
     const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
     const apiToken = process.env.CLOUDFLARE_API_TOKEN;
     const model = process.env.CLOUDFLARE_MODEL ||
@@ -88,7 +88,7 @@ const generateWithCloudflare = async (prompt, dimensions = {}) => {
 
     // FLUX.1 Schnell accepts only prompt and steps. Its strict input
     // schema rejects width/height, which causes Cloudflare HTTP 400 errors.
-    const response = await axios.post(endpoint, { prompt, steps: 4 }, {
+    const response = await axios.post(endpoint, { prompt, steps: qualitySteps }, {
         headers: {
             Authorization: `Bearer ${apiToken}`,
             'Content-Type': 'application/json',
@@ -111,7 +111,7 @@ const generateWithCloudflare = async (prompt, dimensions = {}) => {
 }
 
 // Select and execute providers
-const generateUsingProviders = async (prompt, dimensions = {}) => {
+const generateUsingProviders = async (prompt, qualitySteps = 4) => {
     let providers = []
 
     if (imageProvider === 'clipdrop') {
@@ -147,7 +147,7 @@ const generateUsingProviders = async (prompt, dimensions = {}) => {
             }
 
             if (provider === 'cloudflare') {
-                return await generateWithCloudflare(prompt, dimensions)
+                return await generateWithCloudflare(prompt, qualitySteps)
             }
         } catch (error) {
             console.error(
@@ -240,13 +240,9 @@ export const generateImage = async (req, res) => {
         }
 
         // Try primary and fallback providers.
-        const allowedSizes = {
-            square: { width: 1024, height: 1024 },
-            portrait: { width: 768, height: 1024 },
-            landscape: { width: 1024, height: 768 },
-        }
-        const dimensions = allowedSizes[req.body.aspectRatio] || allowedSizes.square
-        const generated = await generateUsingProviders(prompt, dimensions)
+        const requestedSteps = Number(req.body.qualitySteps)
+        const qualitySteps = [2, 4, 8].includes(requestedSteps) ? requestedSteps : 4
+        const generated = await generateUsingProviders(prompt, qualitySteps)
 
         // Keep a private per-user history record for the admin console.
         // If history persistence fails, do not discard a successfully generated image.
