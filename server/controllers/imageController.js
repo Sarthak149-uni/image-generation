@@ -86,7 +86,9 @@ const generateWithCloudflare = async (prompt, dimensions = {}) => {
 
     const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`;
 
-    const response = await axios.post(endpoint, { prompt, ...dimensions }, {
+    // FLUX.1 Schnell accepts only prompt and steps. Its strict input
+    // schema rejects width/height, which causes Cloudflare HTTP 400 errors.
+    const response = await axios.post(endpoint, { prompt, steps: 4 }, {
         headers: {
             Authorization: `Bearer ${apiToken}`,
             'Content-Type': 'application/json',
@@ -150,7 +152,7 @@ const generateUsingProviders = async (prompt, dimensions = {}) => {
         } catch (error) {
             console.error(
                 `${provider} image generation failed:`,
-                error.message
+                error.response?.data || error.message
             )
 
             errors.push(provider)
