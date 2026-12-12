@@ -55,4 +55,37 @@ const userCredits = async (req, res) => {
     }
 };
 
-export { registerUser, loginUser, userCredits };
+
+const updateProfile = async (req, res) => {
+    try {
+        const name = typeof req.body.name === "string" ? req.body.name.trim() : "";
+        if (!name || name.length > 80) return res.status(400).json({ success: false, message: "Name must be between 1 and 80 characters." });
+        const user = await userModel.findByIdAndUpdate(req.userId, { $set: { name } }, { new: true, runValidators: true }).select("name email creditBalance");
+        if (!user) return res.status(404).json({ success: false, message: "User not found." });
+        return res.json({ success: true, user: { name: user.name, email: user.email }, credits: user.creditBalance });
+    } catch (error) {
+        console.error("Profile update error:", error);
+        return res.status(500).json({ success: false, message: "Unable to update profile." });
+    }
+};
+
+const changePassword = async (req, res) => {
+    try {
+        const { currentPassword, newPassword } = req.body || {};
+        if (typeof currentPassword !== "string" || typeof newPassword !== "string" || newPassword.length < 8 || newPassword.length > 128) {
+            return res.status(400).json({ success: false, message: "Enter your current password and a new password of at least 8 characters." });
+        }
+        const user = await userModel.findById(req.userId).select("+password");
+        if (!user || !(await bcrypt.compare(currentPassword, user.password))) {
+            return res.status(400).json({ success: false, message: "Current password is incorrect." });
+        }
+        user.password = await bcrypt.hash(newPassword, 12);
+        await user.save();
+        return res.json({ success: true, message: "Password updated successfully. Sign in again on other devices if needed." });
+    } catch (error) {
+        console.error("Password update error:", error);
+        return res.status(500).json({ success: false, message: "Unable to update password." });
+    }
+};
+
+export { registerUser, loginUser, userCredits, updateProfile, changePassword };
