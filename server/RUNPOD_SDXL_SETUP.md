@@ -1,59 +1,54 @@
-# SentroxAI — RunPod SDXL setup
+# SentroxAI — Cloudflare Workers AI setup
 
-This project uses RunPod Serverless + the official ComfyUI SDXL worker as the primary image provider, with Clipdrop as an optional paid fallback.
+SentroxAI uses Cloudflare Workers AI with the hosted FLUX.1 Schnell text-to-image model. No RunPod GPU, Clipdrop API key, or Hugging Face inference token is required.
 
-## 1. Create the RunPod endpoint
+## 1. Create Cloudflare credentials
 
-1. Create/sign in to a RunPod account and add a payment method/credits. Serverless GPU usage is metered; this is not a free GPU service.
-2. Open **Serverless → Endpoints → New Endpoint**.
-3. Create a Serverless template with:
-   - Name: `sentroxai-comfyui-sdxl`
-   - Container image: `runpod/worker-comfyui:5.11.0-sdxl`
-   - Container disk: 15 GB (or the minimum RunPod accepts for this image)
-   - Leave S3 settings unset so the worker returns image data as base64.
-4. Create an endpoint using that template:
-   - Endpoint name: `sentroxai-sdxl`
-   - GPUs per worker: 1
-   - Choose the lowest-cost available GPU with at least 8 GB VRAM. The initial 768×768, 20-step settings are chosen to reduce memory use and execution time; larger images or more steps can require more GPU time and memory; if it fails with CUDA out-of-memory, choose a larger VRAM GPU or reduce dimensions.
-   - Active workers: 0
-   - Max workers: 1 initially (budget guard)
-   - Idle timeout: 5 seconds
-   - Enable FlashBoot if offered
-5. Wait until the endpoint is Ready. Copy the endpoint ID from its overview page.
-6. In RunPod **User Settings → API Keys**, create an API key. Keep it private.
+1. Sign in to the Cloudflare dashboard.
+2. Open Workers AI and select **Use REST API**.
+3. Create a dedicated API token with Workers AI Read and Edit permissions scoped to the intended account.
+4. Copy the Account ID and API token. Keep the token private.
+
+Official guide: https://developers.cloudflare.com/workers-ai/get-started/rest-api/
 
 ## 2. Configure the Render backend
 
-In the Render web service for SentroxAI, add:
+In the SentroxAI Render web service, open **Environment** and add:
 
-- `IMAGE_PROVIDER=auto`
-- `RUNPOD_API_KEY` = your RunPod API key
-- `RUNPOD_ENDPOINT_ID` = the endpoint ID copied above
-- `RUNPOD_TIMEOUT_MS=180000`
-- `SDXL_CHECKPOINT=sd_xl_base_1.0.safetensors`
-- `SDXL_IMAGE_WIDTH=768`
-- `SDXL_IMAGE_HEIGHT=768`
-- `SDXL_STEPS=20`
-- `SDXL_CFG=7`
+- `IMAGE_PROVIDER=cloudflare`
+- `CLOUDFLARE_ACCOUNT_ID` = your Cloudflare Account ID
+- `CLOUDFLARE_API_TOKEN` = your Workers AI API token
+- `CLOUDFLARE_MODEL=@cf/black-forest-labs/flux-1-schnell`
+- `CLOUDFLARE_TIMEOUT_MS=180000`
 
-For optional paid fallback only, add `CLIPDROP_API`. If it is blank, Clipdrop is disabled and only RunPod is used. Do not add RunPod keys to the client environment or commit them to GitHub.
+Keep the existing MongoDB, JWT, CLIENT_URL, ADMIN_EMAIL and CURRENCY values. Never put the Cloudflare token in the frontend or commit it to GitHub.
 
-## 3. Provider behavior
+## 3. Model and API behavior
 
-- `IMAGE_PROVIDER=auto`: RunPod SDXL first, then Clipdrop if configured and RunPod fails.
-- `IMAGE_PROVIDER=runpod`: RunPod only.
-- `IMAGE_PROVIDER=clipdrop`: Clipdrop only.
-- Hugging Face Inference Provider is no longer called by this controller.
+The backend calls:
 
-The existing atomic one-credit reservation and refund-on-failure logic remains in `imageController.js`. The existing user model's 50-credit default and UPI billing/admin verification files are not changed by this integration.
+`POST https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/run/@cf/black-forest-labs/flux-1-schnell`
 
-## 4. Test before production
+with a JSON body containing the prompt and 4 inference steps. The model returns image data as base64; the backend converts it to a JPEG data URI for the existing frontend.
 
-1. Check the Render service logs for a successful start.
-2. Generate one simple prompt, e.g. `a red ceramic mug on a wooden table, studio product photography`.
-3. Confirm the API response contains `success: true`, `provider: runpod-sdxl`, and `resultImage`.
-4. Confirm the user balance decreases by exactly one.
-5. Temporarily set an invalid RunPod endpoint ID only in a staging environment, with Clipdrop configured, to test fallback. Confirm it uses Clipdrop and still deducts only one credit.
-6. If both providers fail, confirm the reserved credit is refunded.
+The controller reserves one user credit atomically before inference and refunds it if the provider request fails. The existing user model's default balance of 50 credits and UPI payment/admin verification flow are not changed.
 
-Do not repeatedly test generation while the endpoint is warming up: each submitted GPU job can incur charges.
+## 4. Free usage and budget
+
+Cloudflare Workers AI currently includes 10,000 Neurons per day on the Free plan. Usage is measured in Neurons, not a guaranteed fixed number of images. When the free daily allowance is exceeded on the Free plan, further inference requests fail until the daily reset or plan change. Monitor usage in the Cloudflare dashboard.
+
+Pricing: https://developers.cloudflare.com/workers-ai/platform/pricing/
+Model details: https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/
+
+Do not enable paid overages or upgrade billing if your requirement is strictly zero spend.
+
+## 5. Test before production
+
+1. Confirm the Render service starts successfully.
+2. Confirm the health endpoint responds: `/health`.
+3. Sign in to SentroxAI and generate one simple image prompt.
+4. Confirm the response contains `success: true`, `provider: cloudflare-flux-1-schnell`, and `resultImage`.
+5. Confirm the user's balance decreases by exactly one credit.
+6. In a staging environment only, test a failed inference and verify that the reserved credit is refunded.
+
+The API token must remain private. If it is exposed, revoke it and create a replacement.
