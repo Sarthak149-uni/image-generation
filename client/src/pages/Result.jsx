@@ -30,9 +30,20 @@ const Result = () => {
   const [image, setImage] = useState(null)
   const [usedPrompt, setUsedPrompt] = useState('')
   const [copied, setCopied] = useState(false)
-  const [aspectRatio, setAspectRatio] = useState('square')
+  const [qualitySteps, setQualitySteps] = useState(4)
+  const [generationStage, setGenerationStage] = useState(0)
 
   const { generateImage, credit, token, backendUrl } = useContext(AppContext)
+
+  useEffect(() => {
+    if (!loading) { setGenerationStage(0); return }
+    let stage = 0
+    const interval = window.setInterval(() => {
+      stage = Math.min(stage + 1, 2)
+      setGenerationStage(stage)
+    }, 5000)
+    return () => window.clearInterval(interval)
+  }, [loading])
   const navigate = useNavigate()
   const textareaRef = useRef(null)
   const [historyItems, setHistoryItems] = useState([])
@@ -207,7 +218,7 @@ const Result = () => {
     e?.preventDefault()
     if (!input.trim() || loading) return
     setLoading(true)
-    const result = await generateImage(input, { aspectRatio })
+    const result = await generateImage(input, { qualitySteps })
     if (result) {
       setIsImageLoaded(true)
       setImage(result)
@@ -291,14 +302,14 @@ const Result = () => {
                     <div className="w-16 h-16 border-4 border-blue-200 rounded-full" />
                     <div className="absolute inset-0 w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin" />
                   </div>
-                  <p className="text-gray-700 font-semibold text-sm">Generating your image...</p>
-                  <p className="text-gray-400 text-xs mt-1">This may take a few seconds</p>
+                  <p className="text-gray-700 font-semibold text-sm">{['Preparing your prompt…', 'Rendering your image…', 'Finalizing your artwork…'][generationStage]}</p>
+                  <p className="text-gray-400 text-xs mt-1">Generation can take a little while. Please keep this page open.</p>
                   <div className="w-48 h-1.5 bg-gray-200 rounded-full mt-6 overflow-hidden">
                     <motion.div
                       className="h-full bg-gradient-to-r from-blue-500 to-purple-500 rounded-full"
                       initial={{ width: '0%' }}
-                      animate={{ width: '85%' }}
-                      transition={{ duration: 9, ease: 'easeOut' }}
+                      animate={{ width: generationStage === 0 ? '28%' : generationStage === 1 ? '65%' : '88%' }}
+                      transition={{ duration: 0.8, ease: 'easeOut' }}
                     />
                   </div>
                 </motion.div>
@@ -443,40 +454,19 @@ const Result = () => {
           </div>
 
           <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-            <p className="mb-1 text-sm font-semibold text-gray-700">Image dimensions</p>
-            <p className="mb-3 text-xs text-gray-400">Choose the composition ratio for supported generation providers.</p>
+            <p className="mb-1 text-sm font-semibold text-gray-700">Generation quality</p>
+            <p className="mb-3 text-xs text-gray-400">Choose the number of FLUX.1 Schnell inference steps. More steps can improve detail but take longer.</p>
             <div className="grid grid-cols-3 gap-2">
-              {[['square', '1:1', 'Square'], ['portrait', '3:4', 'Portrait'], ['landscape', '4:3', 'Landscape']].map(([value, ratio, label]) => (
-                <button key={value} type="button" onClick={() => setAspectRatio(value)} className={'rounded-xl border px-3 py-3 text-xs font-semibold transition ' + (aspectRatio === value ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-gray-200 text-gray-600 hover:border-blue-300')}>
-                  <span className="block text-sm">{ratio}</span><span className="mt-1 block">{label}</span>
+              {[[2, 'Fast', 'Quick drafts'], [4, 'Balanced', 'Recommended'], [8, 'Detailed', 'More refinement']].map(([steps, label, hint]) => (
+                <button key={steps} type="button" onClick={() => setQualitySteps(steps)} disabled={loading} className={'rounded-xl border px-2 py-3 text-xs transition ' + (qualitySteps === steps ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-gray-200 text-gray-600 hover:border-blue-300')}>
+                  <span className="block font-bold">{label}</span>
+                  <span className="mt-1 block text-[10px] opacity-70">{hint}</span>
+                  <span className="mt-1 block text-[10px] opacity-70">{steps} steps</span>
                 </button>
               ))}
             </div>
-          </div>
-
-          <button type="button" onClick={enhancePrompt} disabled={!input.trim() || loading || enhancingPrompt}
-            className="self-start inline-flex items-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-4 py-2.5 text-xs font-semibold text-violet-700 transition hover:bg-violet-100 disabled:opacity-40">
-            {enhancingPrompt ? 'Enhancing with AI…' : '✨ Enhance with AI'}
-          </button>
-
-          {/* Style Presets Card */}
-          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
-            <p className="text-sm font-semibold text-gray-700 mb-3">Style Presets</p>
-            <p className="text-xs text-gray-400 mb-3">Click to append a style to your prompt</p>
-            <div className="flex flex-wrap gap-2">
-              {stylePresets.map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  onClick={() => handleStyleTag(preset.tag)}
-                  disabled={loading}
-                  className="px-3 py-1.5 text-xs rounded-full border border-gray-200 text-gray-600 hover:border-blue-400 hover:text-blue-600 hover:bg-blue-50 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-          </div>
+            <p className="mt-3 text-[11px] text-gray-400">The current FLUX.1 Schnell model uses a fixed output size and does not support aspect-ratio selection.</p>
+          </div>>
 
           {/* Credits Info */}
           <div className="bg-gradient-to-r from-blue-50 to-purple-50 rounded-2xl border border-blue-100 p-4 flex items-center justify-between">
