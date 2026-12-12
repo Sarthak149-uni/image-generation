@@ -293,13 +293,13 @@ export const listMyImageHistory = async (req, res) => {
         const page = Math.max(1, Number(req.query.page) || 1);
         const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 24));
         const [images, total] = await Promise.all([
-            imageHistoryModel.find({ userId: req.userId })
+            imageHistoryModel.find({ userId: req.userId, deletedAt: null })
                 .select("prompt provider createdAt isFavorite")
                 .sort({ createdAt: -1 })
                 .skip((page - 1) * limit)
                 .limit(limit)
                 .lean(),
-            imageHistoryModel.countDocuments({ userId: req.userId })
+            imageHistoryModel.countDocuments({ userId: req.userId, deletedAt: null })
         ]);
         return res.json({
             success: true,
@@ -316,7 +316,8 @@ export const getMyHistoryImage = async (req, res) => {
     try {
         const image = await imageHistoryModel.findOne({
             _id: req.params.imageId,
-            userId: req.userId
+            userId: req.userId,
+            deletedAt: null
         }).select("imageData prompt provider createdAt").lean();
         if (!image) return res.status(404).json({ success: false, message: "Saved image not found." });
         return res.json({ success: true, image });
@@ -421,5 +422,63 @@ export const saveMyCollections = async (req, res) => {
     } catch (error) {
         console.error('Collection save error:', error.message);
         return res.status(500).json({ success: false, message: 'Unable to save your collections.' });
+    }
+};
+
+
+// Move a user's image into the recoverable trash instead of deleting its bytes.
+export const trashMyHistoryImage = async (req, res) => {
+    try {
+        const image = await imageHistoryModel.findOneAndUpdate(
+            { _id: req.params.imageId, userId: req.userId, deletedAt: null },
+            { $set: { deletedAt: new Date() } },
+            { new: true }
+        ).select("_id");
+        if (!image) return res.status(404).json({ success: false, message: "Image not found in your active gallery." });
+        return res.json({ success: true, message: "Image moved to trash." });
+    } catch (error) {
+        console.error("Image trash error:", error.message);
+        return res.status(400).json({ success: false, message: "Unable to move image to trash." });
+    }
+};
+
+export const listMyTrash = async (req, res) => {
+    try {
+        const images = await imageHistoryModel.find({ userId: req.userId, deletedAt: { $ne: null } })
+            .select("prompt provider createdAt deletedAt")
+            .sort({ deletedAt: -1 }).limit(100).lean();
+        return res.json({ success: true, images });
+    } catch (error) {
+        console.error("Trash retrieval error:", error.message);
+        return res.status(500).json({ success: false, message: "Unable to load trash." });
+    }
+};
+
+export const restoreMyHistoryImage = async (req, res) => {
+    try {
+        const image = await imageHistoryModel.findOneAndUpdate(
+            { _id: req.params.imageId, userId: req.userId, deletedAt: { $ne: null } },
+            { $set: { deletedAt: null } }, { new: true }
+        ).select("_id");
+        if (!image) return res.status(404).json({ success: false, message: "Image not found in trash." });
+        return res.json({ success: true, message: "Image restored to your gallery." });
+    } catch (error) {
+        console.error("Image restore error:", error.message);
+        return res.status(400).json({ success: false, message: "Unable to restore image." });
+    }
+};
+
+export const getMyWorkspaceStats = async (req, res) => {
+    try {
+        const [total, favorites, trashed, recent] = await Promise.all([
+            imageHistoryModel.countDocuments({ userId: req.userId, deletedAt: null }),
+            imageHistoryModel.countDocuments({ userId: req.userId, deletedAt: null, isFavorite: true }),
+            imageHistoryModel.countDocuments({ userId: req.userId, deletedAt: { $ne: null } }),
+            imageHistoryModel.countDocuments({ userId: req.userId, deletedAt: null, createdAt: { $gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) } })
+        ]);
+        return res.json({ success: true, stats: { total, favorites, trashed, last7Days: recent } });
+    } catch (error) {
+        console.error("Workspace stats error:", error.message);
+        return res.status(500).json({ success: false, message: "Unable to load workspace statistics." });
     }
 };
