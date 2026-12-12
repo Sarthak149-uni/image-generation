@@ -36,7 +36,7 @@ const loginUser = async (req, res) => {
         if (!user) return res.status(401).json({ success: false, message: "Invalid email or password." });
         if (user.isActive === false) return res.status(403).json({ success: false, message: "This account has been suspended. Contact support." });
         if (!(await bcrypt.compare(password, user.password))) return res.status(401).json({ success: false, message: "Invalid email or password." });
-        return res.json({ success: true, token: issueToken(user), user: { name: user.name } });
+        return res.json({ success: true, token: issueToken(user), user: { name: user.name, email: user.email } });
     } catch (error) {
         console.error("Login error:", error);
         return res.status(500).json({ success: false, message: "Unable to login." });
