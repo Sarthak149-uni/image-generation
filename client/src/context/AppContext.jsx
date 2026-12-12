@@ -47,10 +47,10 @@ const AppContextProvider = (props) => {
         }
     }
 
-    const generateImage = async (prompt) => {
+    const generateImage = async (prompt, settings = {}) => {
         try {
 
-            const { data } = await axios.post(backendUrl + '/api/image/generate-image', { prompt }, { headers: { token } })
+            const { data } = await axios.post(backendUrl + '/api/image/generate-image', { prompt, ...settings }, { headers: { token } })
 
             if (data.success) {
                 loadCreditsData()
