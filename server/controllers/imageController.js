@@ -285,3 +285,43 @@ export const generateImage = async (req, res) => {
         })
     }
 }
+
+
+// Return only the signed-in user's saved generations. Image bytes are fetched separately.
+export const listMyImageHistory = async (req, res) => {
+    try {
+        const page = Math.max(1, Number(req.query.page) || 1);
+        const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 24));
+        const [images, total] = await Promise.all([
+            imageHistoryModel.find({ userId: req.userId })
+                .select("prompt provider createdAt")
+                .sort({ createdAt: -1 })
+                .skip((page - 1) * limit)
+                .limit(limit)
+                .lean(),
+            imageHistoryModel.countDocuments({ userId: req.userId })
+        ]);
+        return res.json({
+            success: true,
+            images,
+            pagination: { page, limit, total, pages: Math.ceil(total / limit) }
+        });
+    } catch (error) {
+        console.error("User image history error:", error.message);
+        return res.status(500).json({ success: false, message: "Unable to load your image history." });
+    }
+};
+
+export const getMyHistoryImage = async (req, res) => {
+    try {
+        const image = await imageHistoryModel.findOne({
+            _id: req.params.imageId,
+            userId: req.userId
+        }).select("imageData prompt provider createdAt").lean();
+        if (!image) return res.status(404).json({ success: false, message: "Saved image not found." });
+        return res.json({ success: true, image });
+    } catch (error) {
+        console.error("User saved image error:", error.message);
+        return res.status(400).json({ success: false, message: "Unable to retrieve this saved image." });
+    }
+};
