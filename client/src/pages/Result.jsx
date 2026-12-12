@@ -466,7 +466,7 @@ const Result = () => {
               ))}
             </div>
             <p className="mt-3 text-[11px] text-gray-400">The current FLUX.1 Schnell model uses a fixed output size and does not support aspect-ratio selection.</p>
-          </div>>
+          </div>
 
           {/* Credits Info */}
           <div className="bg-gradient-to-r from-blue-50 to-purple-50 rounded-2xl border border-blue-100 p-4 flex items-center justify-between">
