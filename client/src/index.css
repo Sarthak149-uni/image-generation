@@ -142,3 +142,36 @@ html[data-theme='dark'] .app-shell .bg-gradient-to-r {
     animation-duration: 0.01ms !important;
   }
 }
+ 
+/* SentroxAI admin control-center refinements */
+.admin-page-header {
+  background: radial-gradient(circle at 88% 10%, rgba(59, 130, 246, 0.12), transparent 34%), linear-gradient(135deg, rgba(239, 246, 255, 0.92), rgba(255, 255, 255, 0.96));
+}
+.admin-stat-card {
+  position: relative;
+  overflow: hidden;
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+.admin-stat-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: linear-gradient(180deg, #2563eb, #8b5cf6);
+  opacity: 0.8;
+}
+.admin-stat-card:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(15, 23, 42, 0.09); }
+.admin-tab:focus-visible, .theme-toggle:focus-visible { outline: 3px solid rgba(59, 130, 246, 0.45); outline-offset: 2px; }
+html[data-theme='dark'] .admin-page-header {
+  background: radial-gradient(circle at 88% 10%, rgba(59, 130, 246, 0.18), transparent 34%), linear-gradient(135deg, #14243a, #111c2e);
+  border-color: var(--border-color);
+}
+html[data-theme='dark'] .admin-stat-card { border-color: var(--border-color); background: var(--surface); }
+html[data-theme='dark'] .admin-stat-card:hover { box-shadow: 0 14px 30px rgba(0, 0, 0, 0.28); }
+html[data-theme='dark'] .text-black, html[data-theme='dark'] .text-zinc-900 { color: var(--text-primary) !important; }
+html[data-theme='dark'] .bg-gray-900, html[data-theme='dark'] .bg-zinc-900 { background-color: #e8eef8 !important; color: #0b1220 !important; }
+html[data-theme='dark'] .bg-blue-50 { background-color: #172d49 !important; }
+html[data-theme='dark'] .text-blue-700 { color: #93c5fd !important; }
+html[data-theme='dark'] .border-blue-100 { border-color: #29466b !important; }
+html[data-theme='dark'] .bg-amber-50 { background-color: #382b16 !important; }
+html[data-theme='dark'] .text-amber-800 { color: #fcd58a !important; }
