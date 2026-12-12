@@ -30,6 +30,7 @@ const Result = () => {
   const [image, setImage] = useState(null)
   const [usedPrompt, setUsedPrompt] = useState('')
   const [copied, setCopied] = useState(false)
+  const [aspectRatio, setAspectRatio] = useState('square')
 
   const { generateImage, credit, token, backendUrl } = useContext(AppContext)
   const navigate = useNavigate()
@@ -188,7 +189,7 @@ const Result = () => {
     e?.preventDefault()
     if (!input.trim() || loading) return
     setLoading(true)
-    const result = await generateImage(input)
+    const result = await generateImage(input, { aspectRatio })
     if (result) {
       setIsImageLoaded(true)
       setImage(result)
@@ -420,6 +421,18 @@ const Result = () => {
               >
                 Clear
               </button>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+            <p className="mb-1 text-sm font-semibold text-gray-700">Image dimensions</p>
+            <p className="mb-3 text-xs text-gray-400">Choose the composition ratio for supported generation providers.</p>
+            <div className="grid grid-cols-3 gap-2">
+              {[['square', '1:1', 'Square'], ['portrait', '3:4', 'Portrait'], ['landscape', '4:3', 'Landscape']].map(([value, ratio, label]) => (
+                <button key={value} type="button" onClick={() => setAspectRatio(value)} className={'rounded-xl border px-3 py-3 text-xs font-semibold transition ' + (aspectRatio === value ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-gray-200 text-gray-600 hover:border-blue-300')}>
+                  <span className="block text-sm">{ratio}</span><span className="mt-1 block">{label}</span>
+                </button>
+              ))}
             </div>
           </div>
 
