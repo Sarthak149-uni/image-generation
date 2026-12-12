@@ -23,8 +23,8 @@ export const buildSdxlWorkflow = (prompt) => ({
     },
     "4": {
         "inputs": {
-            "width": Number(process.env.SDXL_IMAGE_WIDTH || 1024),
-            "height": Number(process.env.SDXL_IMAGE_HEIGHT || 1024),
+            "width": Number(process.env.SDXL_IMAGE_WIDTH || 768),
+            "height": Number(process.env.SDXL_IMAGE_HEIGHT || 768),
             "batch_size": 1
         },
         "class_type": "EmptyLatentImage"
@@ -32,7 +32,7 @@ export const buildSdxlWorkflow = (prompt) => ({
     "5": {
         "inputs": {
             "seed": Math.floor(Math.random() * 2147483647),
-            "steps": Number(process.env.SDXL_STEPS || 25),
+            "steps": Number(process.env.SDXL_STEPS || 20),
             "cfg": Number(process.env.SDXL_CFG || 7),
             "sampler_name": "euler",
             "scheduler": "normal",
