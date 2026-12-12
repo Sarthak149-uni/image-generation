@@ -1,30 +1,27 @@
+import mongoose from "mongoose";
 import userModel from "../models/userModel.js";
 import transactionModel from "../models/transactionModel.js";
 
-// Keep pricing on the backend. Never trust client-supplied credits or amounts.
-const PLANS = {
+// Prices and credit quantities are authoritative on the server.
+const PLANS = Object.freeze({
     Basic: { amount: 10, credits: 100 },
     Advanced: { amount: 50, credits: 500 },
     Business: { amount: 250, credits: 5000 }
-};
+});
 
-// Submit a manual UPI payment request
 export const createUpiRequest = async (req, res) => {
     try {
-        const { planId, utr } = req.body;
+        const { planId, utr } = req.body || {};
         const plan = PLANS[planId];
 
         if (!plan) {
             return res.status(400).json({
                 success: false,
-                message: "Invalid plan."
+                message: "Invalid credit plan."
             });
         }
 
-        const cleanUtr = String(utr || "")
-            .trim()
-            .toUpperCase();
-
+        const cleanUtr = String(utr || "").trim().toUpperCase();
         if (!/^[A-Z0-9]{8,20}$/.test(cleanUtr)) {
             return res.status(400).json({
                 success: false,
@@ -32,8 +29,7 @@ export const createUpiRequest = async (req, res) => {
             });
         }
 
-        const user = await userModel.findById(req.userId);
-
+        const user = await userModel.findById(req.userId).select("_id");
         if (!user) {
             return res.status(404).json({
                 success: false,
@@ -53,19 +49,18 @@ export const createUpiRequest = async (req, res) => {
 
         return res.status(201).json({
             success: true,
-            message: "UPI request submitted. Awaiting admin verification.",
+            message: "UPI request submitted. Credits will be added after admin verification.",
             transactionId: transaction._id
         });
-
     } catch (error) {
         if (error.code === 11000) {
             return res.status(409).json({
                 success: false,
-                message: "This UPI reference has already been submitted."
+                message: "This UPI transaction reference has already been submitted."
             });
         }
 
-        console.error("UPI submission error:", error.message);
+        console.error("UPI submission error:", error);
         return res.status(500).json({
             success: false,
             message: "Unable to submit UPI request."
@@ -73,21 +68,17 @@ export const createUpiRequest = async (req, res) => {
     }
 };
 
-// Get logged-in user's transaction history
 export const getMyTransactions = async (req, res) => {
     try {
         const transactions = await transactionModel
-            .find({ userId: req.userId })
+            .find({ userId: req.userId, method: "UPI" })
             .sort({ createdAt: -1 })
             .limit(50)
             .select("-__v");
 
-        return res.json({
-            success: true,
-            transactions
-        });
-
+        return res.json({ success: true, transactions });
     } catch (error) {
+        console.error("Transaction history error:", error);
         return res.status(500).json({
             success: false,
             message: "Unable to fetch transaction history."
@@ -95,7 +86,6 @@ export const getMyTransactions = async (req, res) => {
     }
 };
 
-// Admin: view pending UPI requests
 export const getPendingUpiRequests = async (req, res) => {
     try {
         const requests = await transactionModel
@@ -103,12 +93,9 @@ export const getPendingUpiRequests = async (req, res) => {
             .populate("userId", "name email")
             .sort({ createdAt: 1 });
 
-        return res.json({
-            success: true,
-            requests
-        });
-
+        return res.json({ success: true, requests });
     } catch (error) {
+        console.error("Pending UPI requests error:", error);
         return res.status(500).json({
             success: false,
             message: "Unable to fetch pending requests."
@@ -116,79 +103,83 @@ export const getPendingUpiRequests = async (req, res) => {
     }
 };
 
-// Admin: approve or reject a UPI request
+// The transaction status change and credit award run in one MongoDB
+// transaction. Atlas supports replica-set transactions, preventing a
+// server interruption from leaving an approved payment without credits
+// or awarding credits twice.
 export const reviewUpiRequest = async (req, res) => {
+    const { transactionId } = req.params;
+    const { action } = req.body || {};
+
+    if (!mongoose.isValidObjectId(transactionId)) {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid transaction ID."
+        });
+    }
+
+    if (!["APPROVE", "REJECT"].includes(action)) {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid review action."
+        });
+    }
+
+    const session = await mongoose.startSession();
+
     try {
-        const { transactionId } = req.params;
-        const { action } = req.body;
+        let responseMessage = "";
 
-        if (!["APPROVE", "REJECT"].includes(action)) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid review action."
-            });
-        }
-
-        const nextStatus = action === "APPROVE"
-            ? "APPROVED"
-            : "REJECTED";
-
-        // Claim the pending request exactly once.
-        const transaction = await transactionModel.findOneAndUpdate(
-            {
-                _id: transactionId,
-                method: "UPI",
-                status: "PENDING"
-            },
-            {
-                $set: {
-                    status: nextStatus,
-                    reviewedAt: new Date(),
-                    reviewedBy: req.adminEmail
-                }
-            },
-            { new: true }
-        );
-
-        if (!transaction) {
-            return res.status(404).json({
-                success: false,
-                message: "Request not found or already reviewed."
-            });
-        }
-
-        if (action === "APPROVE") {
-            const updatedUser = await userModel.updateOne(
-                { _id: transaction.userId },
-                { $inc: { creditBalance: transaction.credits } }
+        await session.withTransaction(async () => {
+            const transaction = await transactionModel.findOneAndUpdate(
+                {
+                    _id: transactionId,
+                    method: "UPI",
+                    status: "PENDING"
+                },
+                {
+                    $set: {
+                        status: action === "APPROVE" ? "APPROVED" : "REJECTED",
+                        reviewedAt: new Date(),
+                        reviewedBy: req.adminEmail
+                    }
+                },
+                { new: true, session }
             );
 
-            if (updatedUser.modifiedCount !== 1) {
-                // Restore pending status if crediting failed.
-                await transactionModel.updateOne(
-                    { _id: transaction._id, status: "APPROVED" },
-                    {
-                        $set: { status: "PENDING" },
-                        $unset: { reviewedBy: 1, reviewedAt: 1 }
-                    }
+            if (!transaction) {
+                const error = new Error("This request was already reviewed or does not exist.");
+                error.statusCode = 409;
+                throw error;
+            }
+
+            if (action === "APPROVE") {
+                const result = await userModel.updateOne(
+                    { _id: transaction.userId },
+                    { $inc: { creditBalance: transaction.credits } },
+                    { session }
                 );
 
-                throw new Error("Unable to credit user account.");
+                if (result.modifiedCount !== 1) {
+                    throw new Error("The user account could not be credited.");
+                }
+
+                responseMessage = "Payment approved and credits awarded.";
+            } else {
+                responseMessage = "UPI payment request rejected.";
             }
-        }
-
-        return res.json({
-            success: true,
-            message: action === "APPROVE"
-                ? "UPI payment approved and credits awarded."
-                : "UPI request rejected."
         });
 
+        return res.json({ success: true, message: responseMessage });
     } catch (error) {
-        console.error("UPI review error:", error.message);
-        return res.status(500).json({
+        console.error("UPI review error:", error);
+        return res.status(error.statusCode || 500).json({
             success: false,
-            message: "Unable to process the review."
+            message: error.statusCode
+                ? error.message
+                : "Unable to process the payment review. No changes were committed."
         });
+    } finally {
+        await session.endSession();
     }
 };
