@@ -4,6 +4,7 @@ const imageHistorySchema = new mongoose.Schema({
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "user", required: true, index: true },
     prompt: { type: String, required: true, maxlength: 1000 },
     provider: { type: String, default: "cloudflare" },
+    isFavorite: { type: Boolean, default: false, index: true },
     imageData: { type: String, required: true },
 }, { timestamps: true });
 
