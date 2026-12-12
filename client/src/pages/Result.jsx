@@ -40,9 +40,9 @@ const Result = () => {
   const [thumbnailUrls, setThumbnailUrls] = useState({})
   const [historySearch, setHistorySearch] = useState('')
   const [historyFilter, setHistoryFilter] = useState('all')
-  const [collections, setCollections] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('sentrox-image-collections') || '{}') } catch { return {} }
-  })
+  const [collections, setCollections] = useState({})
+  const [enhancingPrompt, setEnhancingPrompt] = useState(false)
+  const [collectionSaving, setCollectionSaving] = useState(false)
 
   const loadHistory = useCallback(async () => {
     if (!token || !backendUrl) return
@@ -59,6 +59,15 @@ const Result = () => {
   }, [token, backendUrl])
 
   useEffect(() => { loadHistory() }, [loadHistory])
+
+  useEffect(() => {
+    if (!token || !backendUrl) return
+    let active = true
+    axios.get(backendUrl + '/api/image/collections', { headers: { token } })
+      .then(({ data }) => { if (active && data.success) setCollections(data.collections || {}) })
+      .catch(error => setHistoryError(error.response?.data?.message || 'Could not load your cloud collections.'))
+    return () => { active = false }
+  }, [token, backendUrl])
 
   useEffect(() => {
     let active = true
@@ -94,18 +103,33 @@ const Result = () => {
     }
   }
 
-  const saveCollection = (imageId, collection) => {
+  const saveCollection = async (imageId, collection) => {
     const next = { ...collections, [imageId]: collection }
     setCollections(next)
-    localStorage.setItem('sentrox-image-collections', JSON.stringify(next))
+    setCollectionSaving(true)
+    try {
+      await axios.put(backendUrl + '/api/image/collections', { collections: next }, { headers: { token } })
+    } catch (error) {
+      setHistoryError(error.response?.data?.message || 'Unable to sync this collection.')
+      setCollections(collections)
+    } finally {
+      setCollectionSaving(false)
+    }
   }
 
-  const enhancePrompt = () => {
+  const enhancePrompt = async () => {
     const prompt = input.trim()
-    if (!prompt) return
-    const suffix = 'Create a cohesive, visually striking composition with clear subject focus, thoughtful lighting, rich but balanced colors, refined details, and professional visual quality.'
-    setInput(prompt + (prompt.toLowerCase().includes('lighting') ? ', cohesive composition, clear subject focus, balanced colors, refined details, professional visual quality' : '. ' + suffix))
-    textareaRef.current?.focus()
+    if (!prompt || enhancingPrompt) return
+    setEnhancingPrompt(true)
+    try {
+      const { data } = await axios.post(backendUrl + '/api/image/enhance-prompt', { prompt }, { headers: { token } })
+      if (data.success && data.prompt) setInput(data.prompt)
+    } catch (error) {
+      setHistoryError(error.response?.data?.message || 'AI prompt enhancement is unavailable right now.')
+    } finally {
+      setEnhancingPrompt(false)
+      textareaRef.current?.focus()
+    }
   }
 
   const visibleHistory = historyItems.filter(item =>
@@ -367,9 +391,9 @@ const Result = () => {
             </div>
           </div>
 
-          <button type="button" onClick={enhancePrompt} disabled={!input.trim() || loading}
+          <button type="button" onClick={enhancePrompt} disabled={!input.trim() || loading || enhancingPrompt}
             className="self-start inline-flex items-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-4 py-2.5 text-xs font-semibold text-violet-700 transition hover:bg-violet-100 disabled:opacity-40">
-            ✨ Enhance prompt wording
+            {enhancingPrompt ? 'Enhancing with AI…' : '✨ Enhance with AI'}
           </button>
 
           {/* Style Presets Card */}
@@ -462,6 +486,7 @@ const Result = () => {
             <button type="button" onClick={() => setHistoryFilter('favorites')} className={'rounded-xl px-4 py-2 text-sm font-semibold ' + (historyFilter === 'favorites' ? 'bg-blue-600 text-white' : 'border border-gray-200 bg-white text-gray-600')}>♥ Favorites</button>
           </div>
         </div>
+        {collectionSaving && <p className="mb-3 text-xs text-blue-600">Syncing collections to your account…</p>}
         {historyError && <p role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{historyError}</p>}
         {historyLoading && visibleHistory.length === 0 ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
